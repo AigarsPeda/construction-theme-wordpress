@@ -49,8 +49,7 @@ foreach ( array( 'lv', 'en', 'ru' ) as $lang ) {
 		} elseif ( 'core/heading' === $block['blockName'] ) {
 			$levels[] = $attrs['level'] ?? 2;
 		} elseif ( 'construction-documents-page__services' === ( $attrs['className'] ?? '' ) ) {
-			$columns = 'lv' === $lang ? 1 : 2;
-			$check( 'grid' === ( $attrs['layout']['type'] ?? '' ) && $columns === ( $attrs['layout']['columnCount'] ?? 0 ) && ( 1 === $columns || ! empty( $attrs['layout']['minimumColumnWidth'] ) ), "Check $lang responsive grid." );
+			$check( 'grid' === ( $attrs['layout']['type'] ?? '' ) && 1 === ( $attrs['layout']['columnCount'] ?? 0 ), "Check $lang single-column service list." );
 			$grids[] = count( $block['innerBlocks'] );
 			foreach ( $block['innerBlocks'] as $service ) {
 				$parts = $service['innerBlocks'];
@@ -64,18 +63,12 @@ foreach ( array( 'lv', 'en', 'ru' ) as $lang ) {
 			$check( str_contains( $block['innerHTML'], construction_contacts_url_for_lang( $lang ) ), "Wrong $lang contact fallback." );
 		}
 	}
-	$check( ( 'lv' === $lang ? array( false, true ) : array() ) === $splits, "Check $lang split layout and heading order." );
-	if ( 'lv' === $lang ) {
-		$children = array_column( $blocks[0]['innerBlocks'], 'blockName' );
-		$check( array( 'core/cover', 'core/group', 'core/group', 'core/buttons' ) === $children, 'Place the Latvian contact button below both sections.' );
-	}
+	$check( array( false, true ) === $splits, "Check $lang split layout and heading order." );
+	$children = array_column( $blocks[0]['innerBlocks'], 'blockName' );
+	$check( array( 'core/cover', 'core/group', 'core/group', 'core/buttons' ) === $children, "Place the $lang contact button below both sections." );
 	$check( array( 6, 4 ) === $grids && array( 1 => 1, 2 => 2, 3 => 10 ) === array_count_values( $levels ), "Check $lang sections and services." );
 	$check( 10 === ( $counts['core/icon'] ?? 0 ), "Expected 10 editable $lang markers." );
-	if ( 'lv' === $lang ) {
-		$check( array_fill( 0, 10, 'oaks-build/dot' ) === $icons, 'Expected one dot per Latvian service.' );
-	} else {
-		$check( 10 === count( array_unique( $icons ) ), "Expected 10 distinct $lang icons." );
-	}
+	$check( array_fill( 0, 10, 'oaks-build/dot' ) === $icons, "Expected one dot per $lang service." );
 	$check( '' !== construction_request_text( $lang, 'placeholder_documents' ), "Missing $lang message hint." );
 	$menu = wp_get_nav_menu_items( 'Primary ' . strtoupper( $lang ) );
 	$links = array_map( 'intval', wp_list_pluck( $menu, 'object_id' ) );

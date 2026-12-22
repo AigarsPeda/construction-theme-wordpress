@@ -12,25 +12,20 @@ if ( 'local' !== wp_get_environment_type() || 'http://construction.local' !== ge
 if ( ! function_exists( 'pll_save_post_translations' ) ) {
 	WP_CLI::error( 'Activate Polylang before creating the pages.' );
 }
-if ( ! function_exists( 'wp_get_icon' ) || ! wp_get_icon( 'oaks-build/dot' ) || ! str_contains( wp_get_icon( 'oaks-build/audit' ), 'stroke="currentColor"' ) ) {
+if ( ! function_exists( 'wp_get_icon' ) || ! wp_get_icon( 'oaks-build/dot' ) ) {
 	WP_CLI::error( 'The editable OAKS Build icons require the Construction theme and WordPress 7.2 or newer.' );
 }
 
-function construction_documents_grid( array $services, array $icons, bool $split ): string {
-	$layout = $split ? '{"type":"grid","columnCount":1}' : '{"type":"grid","columnCount":2,"minimumColumnWidth":"20rem"}';
-	$gap    = $split ? '0.5rem' : 'var(--bn-icon-gap)';
-	$items  = '';
-	foreach ( $services as $index => list( $heading, $description ) ) {
+function construction_documents_grid( array $services ): string {
+	$items = '';
+	foreach ( $services as list( $heading, $description ) ) {
 		$name  = serialize_block_attributes( array( 'name' => $heading ) );
 		$title = esc_html( $heading );
 		$text  = esc_html( $description );
-		$icon  = $split
-			? '{"icon":"oaks-build/dot","textColor":"timber","style":{"dimensions":{"width":"22px"}}}'
-			: '{"icon":"oaks-build/' . $icons[ $index ] . '","style":{"color":{"text":"#88623b"},"dimensions":{"width":"40px"}}}';
 		$items .= <<<HTML
-				<!-- wp:group {"metadata":{$name},"className":"construction-documents-page__service","style":{"spacing":{"blockGap":"{$gap}"}},"layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"top"}} -->
+				<!-- wp:group {"metadata":{$name},"className":"construction-documents-page__service","style":{"spacing":{"blockGap":"0.5rem"}},"layout":{"type":"flex","flexWrap":"nowrap","verticalAlignment":"top"}} -->
 				<div class="wp-block-group construction-documents-page__service">
-					<!-- wp:icon {$icon} /-->
+					<!-- wp:icon {"icon":"oaks-build/dot","textColor":"timber","style":{"dimensions":{"width":"22px"}}} /-->
 					<!-- wp:group {"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"default"}} -->
 					<div class="wp-block-group">
 						<!-- wp:heading {"level":3} -->
@@ -48,7 +43,7 @@ HTML;
 	}
 
 	return <<<HTML
-			<!-- wp:group {"className":"construction-documents-page__services","style":{"spacing":{"blockGap":"var(--bn-documents-gap)"}},"layout":{$layout}} -->
+			<!-- wp:group {"className":"construction-documents-page__services","style":{"spacing":{"blockGap":"var(--bn-documents-gap)"}},"layout":{"type":"grid","columnCount":1}} -->
 			<div class="wp-block-group construction-documents-page__services">
 {$items}			</div>
 			<!-- /wp:group -->
@@ -81,22 +76,15 @@ HTML,
 		'documents_hero'
 	);
 
-	$icons = array(
-		array( 'audit', 'document', 'permit', 'bis', 'changes', 'history' ),
-		array( 'inspections', 'certificate', 'application', 'approval' ),
-	);
-	$split = 'lv' === $lang;
-	$body  = '';
+	$body = '';
 	foreach ( $copy['sections'] as $index => $section ) {
 		$heading = esc_html( $section['title'] );
-		$grid    = construction_documents_grid( $section['steps'], $icons[ $index ], $split );
-		$action  = array_key_last( $copy['sections'] ) === $index ? $cta : '';
-		if ( $split ) {
-			$classes = 'construction-audience-page__section-inner construction-documents-page__split';
-			if ( 1 === $index ) {
-				$classes .= ' construction-documents-page__split--reverse';
-			}
-			$body .= <<<HTML
+		$grid    = construction_documents_grid( $section['steps'] );
+		$classes = 'construction-audience-page__section-inner construction-documents-page__split';
+		if ( 1 === $index ) {
+			$classes .= ' construction-documents-page__split--reverse';
+		}
+		$body .= <<<HTML
 	<!-- wp:group {"align":"full","className":"{$classes}","backgroundColor":"ink","textColor":"base","layout":{"type":"default"}} -->
 	<div class="wp-block-group alignfull {$classes} has-base-color has-ink-background-color has-text-color has-background">
 		<!-- wp:heading {"className":"construction-audience-page__section-title"} -->
@@ -109,26 +97,6 @@ HTML,
 		<!-- /wp:group -->
 	</div>
 	<!-- /wp:group -->
-{$action}
-
-HTML;
-			continue;
-		}
-		$color = 0 === $index ? 'base' : 'mist';
-		$body   .= <<<HTML
-	<!-- wp:group {"align":"full","className":"construction-audience-page__process","backgroundColor":"{$color}","layout":{"type":"default"}} -->
-	<div class="wp-block-group alignfull construction-audience-page__process has-{$color}-background-color has-background">
-		<!-- wp:group {"className":"construction-audience-page__section-inner","layout":{"type":"default"}} -->
-		<div class="wp-block-group construction-audience-page__section-inner">
-			<!-- wp:heading {"className":"construction-audience-page__section-title"} -->
-			<h2 class="wp-block-heading construction-audience-page__section-title">{$heading}</h2>
-			<!-- /wp:heading -->
-{$grid}
-{$action}
-		</div>
-		<!-- /wp:group -->
-	</div>
-	<!-- /wp:group -->
 
 HTML;
 	}
@@ -137,7 +105,8 @@ HTML;
 <!-- wp:group {"align":"full","className":"construction-documents-page","layout":{"type":"default"}} -->
 <div class="wp-block-group alignfull construction-documents-page">
 {$hero}
-{$body}</div>
+{$body}{$cta}
+</div>
 <!-- /wp:group -->
 HTML;
 }
