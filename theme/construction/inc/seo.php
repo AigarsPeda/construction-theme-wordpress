@@ -214,6 +214,9 @@ function construction_seo_schema( array $data ): array {
 		'cost-estimating' => 'Construction cost estimating',
 		'sostavlenie-smet' => 'Составление смет на строительство',
 	);
+	if ( construction_is_documents_page() && ! post_password_required() ) {
+		$services[ $slug ] = get_the_title( get_queried_object_id() );
+	}
 
 	foreach ( $data as &$entity ) {
 		if ( ! is_array( $entity ) ) {

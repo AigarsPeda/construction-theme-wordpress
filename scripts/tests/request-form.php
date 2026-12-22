@@ -115,6 +115,12 @@ try {
 	}
 	$check( ! preg_match( '/[\r\n]/', (string) ( $mails[0]['subject'] ?? '' ) ), 'Subject must not contain line breaks.' );
 
+	// Documentation requests retain the service name in both emails.
+	$mails = array();
+	$send( array_merge( $valid, array( 'lang' => 'ru', 'type' => 'documents', 'page' => (int) ( get_option( 'construction_documents_page_ids' )['ru'] ?? 0 ) ) ) );
+	$check( str_contains( $mails[0]['subject'] ?? '', construction_request_text( 'lv', 'type_documents' ) ), 'Company subject must identify construction documents.' );
+	$check( str_contains( $mails[1]['message'] ?? '', construction_request_text( 'ru', 'type_documents' ) ), 'Visitor confirmation must name the documentation service in Russian.' );
+
 	// Editor settings: phone required, message hidden, confirmation off.
 	$settings_override = array(
 		'confirm' => false,

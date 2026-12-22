@@ -9,61 +9,58 @@ class Events {
   listeners = {};
   addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); }
   emit(type, data = {}) {
-    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...data };
+    const event = { type, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...data };
     (this.listeners[type] || []).forEach(callback => callback(event));
     return event;
   }
 }
 class Element extends Events {
   children = [];
-  dataset = {};
   attributes = {};
   classes = new Set();
   classList = { contains: name => this.classes.has(name), add: name => this.classes.add(name), remove: name => this.classes.delete(name) };
   scrollLeft = 0;
   clientWidth = 1400;
-  constructor(kind = '', image = null) { super(); this.kind = kind; this.image = image; if (kind === 'card') this.classes.add('construction-home-projects__card'); }
-  appendChild(node) { node.remove(); node.parent = this; this.children.push(node); }
-  insertBefore(node, sibling) { node.remove(); node.parent = this; this.children.splice(this.children.indexOf(sibling), 0, node); }
-  remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
+  constructor(kind = '', image = null) { super(); this.kind = kind; this.image = image; }
+  append(node) { node.parent = this; this.children.push(node); }
+  prepend(node) { node.parent = this; this.children.unshift(node); }
+  remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
   setAttribute(key, value) { this.attributes[key] = value; }
-  removeAttribute(key) { delete this.attributes[key]; }
-  getBoundingClientRect() { return { width: this.children.length * 300 + Math.max(0, this.children.length - 1) * 20 }; }
-  get scrollWidth() { return this.track.children.reduce((width, batch) => width + batch.getBoundingClientRect().width + 20, -20); }
+  getBoundingClientRect() { return { width: 300 }; }
+  get scrollWidth() { return this.track.children.length * 320 - 20; }
+  querySelector(selector) {
+    const kind = selector === '[data-project-open]' ? 'link' : 'details';
+    return this.children.find(node => node.kind === kind);
+  }
   querySelectorAll(selector) {
-    const all = this.children.flatMap(child => [child, ...child.querySelectorAll('*')]);
-    if (selector === '*') return all;
-    if (selector === '.construction-home-projects__media img') return this.image ? [this.image] : [];
-    if (selector === 'a, button, [tabindex]') return all.filter(node => node.kind === 'link');
-    if (selector === '[id]') return all.filter(node => node.attributes.id);
-    if (selector === '.construction-home-projects__body, .construction-home-projects__gallery') return all.filter(node => node.kind === 'details');
-    return [];
+    if (selector === ':scope > [aria-hidden]') return this.children.filter(card => card.attributes['aria-hidden']);
+    if (selector === '.construction-home-projects__media img') return this.children.map(card => card.image);
+    throw new Error('Unexpected selector ' + selector);
   }
   cloneNode() {
     const clone = new Element(this.kind, this.image && { ...this.image });
-    clone.attributes = { ...this.attributes };
-    this.children.forEach(child => clone.appendChild(child.cloneNode()));
+    clone.project = this.project;
+    this.children.forEach(child => clone.append(child.cloneNode()));
     return clone;
   }
   contains(node) { return this === node || this.querySelectorAll('*').includes(node); }
   matches() { return !!this.keyboardFocused; }
-  hasPointerCapture(id) { return this.capture === id; }
   setPointerCapture(id) { this.capture = id; }
 }
 async function fixture(cardCount = 3, width = 1400) {
-  let now = 0, nextId = 0, decodeImages, intersection, mutation;
+  let now = 0, nextId = 0, decodeImages, intersection, mutation, resize;
   const decoding = new Promise(resolve => { decodeImages = resolve; });
   const frames = new Map(), timers = new Map();
   const marquee = new Element(), track = new Element(), body = new Element();
   marquee.clientWidth = width;
   marquee.track = track;
   for (let i = 0; i < cardCount; i++) {
-    const card = new Element('card', { loading: 'lazy', decode: () => decoding });
-    card.appendChild(new Element('details'));
+    const card = new Element('card', { loading: 'eager', decode: () => decoding });
+    card.append(new Element('details'));
     const link = new Element('link');
-    link.setAttribute('id', `project-${i}`);
-    card.appendChild(link);
-    track.appendChild(card);
+    card.project = i;
+    card.append(link);
+    track.append(card);
   }
   const motion = Object.assign(new Events(), { matches: false });
   const window = Object.assign(new Events(), {
@@ -77,10 +74,10 @@ async function fixture(cardCount = 3, width = 1400) {
   const document = Object.assign(new Events(), {
     hidden: false, body,
     querySelector: selector => selector === '[data-home-projects-marquee]' ? marquee : track,
-    createElement: () => new Element(),
   });
-  const source = fs.readFileSync(path.join(__dirname, '../../theme/construction/assets/js/main.js'), 'utf8');
-  vm.runInNewContext(source.slice(source.indexOf('\t// Native scrolling with preloaded repeats'), source.indexOf('\n\tconst gsap = window.gsap;')), {
+  const source = fs.readFileSync(path.join(__dirname, '../../theme/construction/assets/js/home-carousel.js'), 'utf8');
+  vm.runInNewContext(source, {
+    ResizeObserver: class { constructor(callback) { resize = callback; } observe() {} },
     document, window, performance: { now: () => now },
     IntersectionObserver: class { constructor(callback) { intersection = callback; } observe() {} },
     MutationObserver: class { constructor(callback) { mutation = callback; } observe() {} },
@@ -89,8 +86,9 @@ async function fixture(cardCount = 3, width = 1400) {
     now += milliseconds;
     [...timers].filter(([, timer]) => timer.at <= now).forEach(([id, timer]) => { timers.delete(id); timer.callback(); });
   };
-  const renderFrame = () => { now += 16; [...frames].forEach(([id, callback]) => { frames.delete(id); callback(now); }); };
+  const renderFrame = (ms = 16) => { now += ms; [...frames].forEach(([id, callback]) => { frames.delete(id); callback(now); }); };
   return { marquee, track, body, motion, window, document, frames, advance, renderFrame,
+    resize: value => { marquee.clientWidth = value; resize(); },
     visible: value => intersection([{ isIntersecting: value }]),
     modal: value => { if (value) body.classes.add('has-project-modal'); else body.classes.delete('has-project-modal'); mutation(); },
     decode: async () => { decodeImages(); await new Promise(resolve => setImmediate(resolve)); },
@@ -102,15 +100,18 @@ async function run() {
   f.visible(true);
   advance(1000);
   assert.equal(frames.size, 0, 'autoplay must wait for cover images');
-  assert(track.children.every(batch => batch.children.every(card => card.image.loading === 'eager')));
-  const original = track.children.find(batch => !batch.attributes['aria-hidden']);
-  assert.equal(original.children[0].querySelectorAll('*').length, 2, 'original project details are retained');
-  assert(track.children.filter(batch => batch !== original).every(batch => batch.querySelectorAll('*').every(node => node.kind !== 'details' && !node.attributes.id)));
+  const originals = track.children.filter(card => !card.attributes['aria-hidden']);
+  const copies = track.children.filter(card => card.attributes['aria-hidden']);
+  assert.equal(originals.length, 3);
+  assert(originals.every(card => card.querySelector('.construction-home-projects__body')));
+  assert(copies.every(card => !card.querySelector('.construction-home-projects__body') && card.querySelector('[data-project-open]').tabIndex === -1));
+  assert(track.children.every((card, i, all) => i === 0 || card.project === (all[i-1].project + 1) % 3));
   await f.decode();
   advance(700);
   assert.equal(frames.size, 1);
+  const initialPosition = m.scrollLeft;
   f.renderFrame(); f.renderFrame(); f.renderFrame();
-  assert(m.scrollLeft > 3840, 'autoplay moves along the native scroll container');
+  assert(m.scrollLeft > initialPosition, 'autoplay moves along the native scroll container');
 
   m.emit('pointerenter', { pointerType: 'mouse' });
   advance(1000);
@@ -119,7 +120,7 @@ async function run() {
   advance(700);
   assert.equal(frames.size, 1);
   const pointer = { isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 };
-  m.emit('pointerdown', pointer); m.emit('touchstart');
+  m.emit('pointerdown', pointer); m.emit('touchstart', { touches: [pointer] });
   f.window.emit('pointercancel', pointer);
   advance(1200);
   assert.equal(frames.size, 0, 'pointer cancellation must not restart while touch remains held');
@@ -145,7 +146,10 @@ async function run() {
   f.window.emit('pointerup', { ...pointer, pointerType: 'mouse' });
   assert.equal(m.scrollLeft, before + 100, 'mouse drag follows the pointer');
   assert(m.emit('click', { detail: 1 }).defaultPrevented, 'drag release must not open a project');
+  f.renderFrame();
+  assert(m.scrollLeft > before + 100, 'release continues in the drag direction');
   m.emit('pointerdown', { ...pointer, pointerType: 'mouse' });
+  assert.equal(frames.size, 0, 'another press stops inertia immediately');
   f.window.emit('pointerup', { ...pointer, pointerType: 'mouse' });
   assert(!m.emit('click', { detail: 1 }).defaultPrevented, 'the next ordinary click still opens a project');
   assert(!m.emit('click', { detail: 0 }).defaultPrevented, 'keyboard activation is never suppressed');
@@ -153,7 +157,7 @@ async function run() {
   advance(700);
   assert(!m.emit('wheel', { deltaX: 0, deltaY: 100 }).defaultPrevented, 'vertical wheel scrolling remains native');
   assert.equal(frames.size, 1);
-  const link = original.children[0].children.find(node => node.kind === 'link');
+  const link = originals[0].querySelector('[data-project-open]');
   link.keyboardFocused = true;
   m.emit('focusin', { target: link });
   advance(1000);
@@ -173,10 +177,64 @@ async function run() {
   f.window.emit('pointermove', { ...pointer, pointerType: 'mouse', clientX: 250 });
   f.window.emit('pointerup', { ...pointer, pointerType: 'mouse' });
   assert.equal(m.scrollLeft, reducedPosition + 50, 'reduced motion retains manual dragging');
-  f.window.emit('resize'); advance(120); assert.equal(track.children.length, count, 'height-only resizing preserves the track');
+  assert.equal(frames.size, 0, 'reduced motion disables simulated inertia');
+  f.resize(1400);
+  assert.equal(track.children.length, count, 'height-only resizing preserves the track');
+  const phase = m.scrollLeft % 960;
+  f.resize(360);
+  assert(track.children.length < count, 'a mobile viewport needs fewer copies');
+  assert(Math.abs((m.scrollLeft % 960) - phase) < 0.001, 'resizing preserves project position');
+  const many = await fixture(100, 1104);
+  assert(many.track.children.length < 120, 'copies depend on viewport width, not project count');
 
   const single = await fixture(1, 3840);
   assert(single.marquee.scrollWidth - single.marquee.scrollLeft - single.marquee.clientWidth > 320, 'one card still fills a wide viewport with buffered repeats');
+
+  const mouse = { ...pointer, pointerType: 'mouse' };
+  const flick = (test, dx, hold = 0, release = 'pointerup') => {
+    test.marquee.emit('pointerdown', mouse);
+    test.advance(20);
+    test.window.emit('pointermove', { ...mouse, clientX: mouse.clientX - dx });
+    test.advance(hold);
+    test.window.emit(release, { ...mouse, clientX: mouse.clientX - dx });
+    return test.marquee.scrollLeft;
+  };
+  const glide = async (dx, ms) => {
+    const test = await fixture(9);
+    test.visible(true);
+    await test.decode();
+    test.marquee.emit('pointerenter', mouse);
+    const start = flick(test, dx);
+    let previous = start, step = Infinity;
+    for (let i = 0; i < 250 && test.frames.size; i++) {
+      test.renderFrame(ms);
+      const travelled = (test.marquee.scrollLeft - previous) * Math.sign(dx);
+      assert(travelled >= 0 && travelled <= step + 1, 'a flick decelerates without reversing');
+      step = travelled;
+      previous = test.marquee.scrollLeft;
+    }
+    test.advance(1000);
+    assert.equal(test.frames.size, 0, 'inertia settles and hover still pauses autoplay');
+    return Math.abs(previous - start);
+  };
+  const fast = await glide(50, 16);
+  assert(fast > 500 && fast < 800, 'a fast flick coasts by a few cards');
+  assert(Math.abs(fast - await glide(-50, 8)) <= 1, 'direction and refresh rate preserve travel distance');
+  assert(await glide(10, 16) < fast / 2, 'slow drags travel less');
+  const test = await fixture(9);
+  test.visible(true);
+  test.marquee.emit('pointerenter', mouse);
+  flick(test, 50, 150);
+  assert.equal(test.frames.size, 0, 'holding still before release stops movement');
+  flick(test, 50, 0, 'pointercancel');
+  assert.equal(test.frames.size, 0, 'cancelled gestures never launch inertia');
+  flick(test, -40);
+  assert.equal(test.frames.size, 1, 'manual inertia works while full covers are loading');
+  test.marquee.emit('wheel', { deltaX: 4 });
+  assert.equal(test.frames.size, 0, 'trackpad input takes over from mouse inertia');
+  flick(test, 40);
+  test.modal(true);
+  assert.equal(test.frames.size, 0, 'a project opening interrupts inertia');
   console.log('Home carousel passed: preloading, repeat coverage, momentum, mouse dragging, click safety, hover/focus, modal/visibility and reduced motion.');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

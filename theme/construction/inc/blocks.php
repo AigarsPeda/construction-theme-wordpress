@@ -204,6 +204,14 @@ function construction_render_home_projects_block( array $attributes = array(), s
 		return '';
 	}
 
+	wp_enqueue_script(
+		'construction-home-carousel',
+		get_template_directory_uri() . '/assets/js/home-carousel.js',
+		array(),
+		CONSTRUCTION_VERSION,
+		true
+	);
+
 	return <<<HTML
 <div class="alignfull construction-home-projects" id="realized-projects" data-home-projects data-label-close="{$label_close}" data-label-prev="{$label_prev}" data-label-next="{$label_next}" data-label-open-page="{$label_open}" data-projects-url="{$projects_all_url}">
 	<div class="construction-home-projects__inner">

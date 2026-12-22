@@ -147,11 +147,12 @@ function construction_estimate_page_image_keys(): array {
  *
  * Markup mirrors the Cover block's own save output so the editor validates it.
  *
- * @param string $inner Serialized inner blocks (H1 and lead).
- * @param string $alt   Photo alt text.
+ * @param string $inner     Serialized inner blocks.
+ * @param string $alt       Photo alt text.
+ * @param string $image_key Photo in the theme media catalog.
  */
-function construction_estimate_hero_markup( string $inner, string $alt ): string {
-	$id    = construction_media_id( 'estimate_hero' );
+function construction_service_hero_markup( string $inner, string $alt, string $image_key ): string {
+	$id    = construction_media_id( $image_key );
 	$url   = $id > 0 ? (string) wp_get_attachment_url( $id ) : '';
 	$attrs = array();
 	$image = '';
@@ -289,7 +290,7 @@ function construction_estimate_page_content( string $lang ): string {
 	$contact_url = esc_url( construction_contacts_url_for_lang( $lang ) );
 	$private     = construction_estimate_panel_markup( $copy['private'], 'private', $contact_url );
 	$business    = construction_estimate_panel_markup( $copy['business'], 'business', $contact_url );
-	$hero        = construction_estimate_hero_markup(
+	$hero        = construction_service_hero_markup(
 		<<<HTML
 		<!-- wp:heading {"level":1,"className":"construction-estimate-page__title"} -->
 		<h1 class="wp-block-heading construction-estimate-page__title">{$title}</h1>
@@ -299,7 +300,8 @@ function construction_estimate_page_content( string $lang ): string {
 		<p class="construction-estimate-page__lead">{$lead}</p>
 		<!-- /wp:paragraph -->
 HTML,
-		(string) $copy['hero_alt']
+		(string) $copy['hero_alt'],
+		'estimate_hero'
 	);
 
 	return <<<HTML
@@ -355,7 +357,7 @@ function construction_get_estimate_page_ids(): array {
  *
  * @param array<string, string> $seo title/description/keywords.
  */
-function construction_estimate_seed_seo( int $page_id, array $seo ): void {
+function construction_service_seed_seo( int $page_id, array $seo ): void {
 	$fields = array(
 		'rank_math_title'         => $seo['title'] ?? '',
 		'rank_math_description'   => $seo['description'] ?? '',
@@ -370,20 +372,21 @@ function construction_estimate_seed_seo( int $page_id, array $seo ): void {
 }
 
 /**
- * Add the estimate page to each Primary menu, right after the audience pages.
+ * Insert a service after the audience pages in each Primary menu.
  *
  * Existing items are never removed or renamed.
  *
- * @param array{lv?:int,en?:int,ru?:int} $page_ids Estimate page IDs.
+ * @param array<string,int>   $page_ids    Service page IDs by language.
+ * @param array<string,array> $definitions Translated menu labels.
+ * @param array<string,int>   $after_ids   Additional preceding service, if present.
  */
-function construction_estimate_add_menu_items( array $page_ids ): void {
-	$menus       = array(
+function construction_service_add_menu_items( array $page_ids, array $definitions, array $after_ids = array() ): void {
+	$menus = array(
 		'lv' => 'Primary LV',
 		'en' => 'Primary EN',
 		'ru' => 'Primary RU',
 	);
-	$definitions = construction_estimate_page_definitions();
-	$audience    = function_exists( 'construction_get_audience_page_ids' ) ? construction_get_audience_page_ids() : array();
+	$audience = function_exists( 'construction_get_audience_page_ids' ) ? construction_get_audience_page_ids() : array();
 
 	foreach ( $menus as $lang => $menu_name ) {
 		if ( empty( $page_ids[ $lang ] ) ) {
@@ -398,15 +401,16 @@ function construction_estimate_add_menu_items( array $page_ids ): void {
 		$items = wp_get_nav_menu_items( (int) $menu->term_id );
 		$items = is_array( $items ) ? $items : array();
 
-		// Insert after the last audience page item; append when none exist.
-		$audience_ids = array_filter(
+		// Append if the preceding pages are absent.
+		$preceding_ids = array_filter(
 			array(
 				(int) ( $audience['developers'][ $lang ] ?? 0 ),
 				(int) ( $audience['homebuilders'][ $lang ] ?? 0 ),
+				(int) ( $after_ids[ $lang ] ?? 0 ),
 			)
 		);
-		$position     = count( $items ) + 1;
-		$after        = 0;
+		$position      = count( $items ) + 1;
+		$after         = 0;
 		foreach ( $items as $item ) {
 			if ( 'page' !== $item->object ) {
 				continue;
@@ -414,7 +418,7 @@ function construction_estimate_add_menu_items( array $page_ids ): void {
 			if ( (int) $item->object_id === (int) $page_ids[ $lang ] ) {
 				continue 2; // Already in this menu.
 			}
-			if ( in_array( (int) $item->object_id, $audience_ids, true ) ) {
+			if ( in_array( (int) $item->object_id, $preceding_ids, true ) ) {
 				$after = max( $after, (int) $item->menu_order );
 			}
 		}
@@ -501,7 +505,7 @@ function construction_rebuild_polylang_estimate_pages( bool $force = false ) {
 
 		$ids[ $lang ] = (int) $id;
 		pll_set_post_language( (int) $id, $lang );
-		construction_estimate_seed_seo( (int) $id, $copy['seo'] );
+		construction_service_seed_seo( (int) $id, $copy['seo'] );
 		// Featured image feeds Open Graph / social previews; the page template does not display it.
 		set_post_thumbnail( (int) $id, (int) $media[ $keys['hero'] ] );
 	}
@@ -512,7 +516,7 @@ function construction_rebuild_polylang_estimate_pages( bool $force = false ) {
 
 	update_option( 'construction_estimate_page_ids', $ids );
 	update_option( 'construction_flush_rewrites', '1' );
-	construction_estimate_add_menu_items( $ids );
+	construction_service_add_menu_items( $ids, $definitions, (array) get_option( 'construction_documents_page_ids', array() ) );
 
 	return $ids;
 }
@@ -530,7 +534,7 @@ function construction_estimate_image_sizes( string $filtered_image, string $cont
 		return $filtered_image;
 	}
 
-	if ( str_contains( $filtered_image, 'wp-block-cover__image-background' ) && construction_media_id( 'estimate_hero' ) === $attachment_id ) {
+	if ( str_contains( $filtered_image, 'wp-block-cover__image-background' ) && in_array( $attachment_id, array( construction_media_id( 'estimate_hero' ), construction_media_id( 'documents_hero' ) ), true ) ) {
 		$sizes = '100vw';
 	} elseif ( in_array( $attachment_id, array( construction_media_id( 'estimate_private' ), construction_media_id( 'estimate_business' ) ), true ) ) {
 		$sizes = '(max-width: 899px) 100vw, 50vw';

@@ -116,40 +116,158 @@
 		return modal;
 	};
 
+	// Buttons, keys and swipes all use the same pair of photos and selection.
+	const bindProjectGallery = (body, images, cover) => {
+		const stage = body.querySelector('.construction-project-viewer__stage');
+		const slides = stage.querySelector('.construction-project-viewer__slides');
+		const thumbs = body.querySelectorAll('[data-image-index]');
+		const wrap = (i) => (i + images.length) % images.length;
+		let index = 0;
+		let tween = null;
+		let drag = null;
+
+		// Use a cached cover or thumbnail while the requested full photo loads.
+		const photo = (i, preview) => {
+			const image = new Image();
+			image.className = 'construction-project-viewer__stage-img';
+			image.alt = images[i].alt;
+			image.draggable = false;
+			image.decoding = 'async';
+			image.fetchPriority = 'high';
+			const fallback = preview || thumbs[i].querySelector('img').currentSrc || images[i].thumb;
+			if (fallback && fallback !== images[i].full) {
+				image.style.backgroundImage = `url("${fallback}")`;
+				image.onload = () => { image.style.backgroundImage = ''; };
+			}
+			image.src = images[i].full;
+			return image;
+		};
+
+		slides.append(photo(0, cover?.currentSrc));
+		if (images.length < 2) return;
+		stage.classList.add('is-swipeable');
+
+		// Only request the adjacent photo once the user chooses a direction.
+		const prepare = (next, side) => {
+			let incoming = slides.children[1];
+			if (incoming?.getAttribute('src') !== images[next].full) {
+				incoming?.remove();
+				incoming = photo(next);
+				incoming.setAttribute('aria-hidden', 'true');
+				slides.append(incoming);
+			}
+			incoming.style.left = `${side * 100}%`;
+		};
+
+		const settle = (next, side, offset = 0) => {
+			const changing = next !== index;
+			if (changing) {
+				prepare(next, side);
+				thumbs[index].classList.remove('is-active');
+				thumbs[next].classList.add('is-active');
+				index = next;
+			}
+			const [current, incoming] = slides.children;
+			const finish = () => {
+				if (changing) {
+					current.remove();
+					incoming.removeAttribute('aria-hidden');
+					incoming.style.left = '';
+				} else {
+					incoming.remove();
+				}
+				slides.style.transform = '';
+				tween = null;
+			};
+			if (!window.gsap || reduceMotion) {
+				finish();
+				return;
+			}
+			tween = window.gsap.fromTo(slides, { x: 0, xPercent: offset }, {
+				xPercent: changing ? -side * 100 : 0,
+				duration: offset ? 0.22 : 0.38,
+				ease: offset ? 'power2.out' : 'power2.inOut',
+				onComplete: finish,
+			});
+		};
+
+		const show = (next, side = wrap(next - index) <= images.length / 2 ? 1 : -1) => {
+			if (drag || next === index) return;
+			tween?.progress(1);
+			settle(next, side);
+		};
+
+		stage.addEventListener('pointerdown', (event) => {
+			if (!event.isPrimary || event.button !== 0 || drag) return;
+			tween?.progress(1);
+			stage.setPointerCapture(event.pointerId);
+			drag = {
+				id: event.pointerId, x: event.clientX, y: event.clientY,
+				width: stage.clientWidth, start: event.timeStamp, offset: 0, side: 0,
+			};
+		});
+
+		stage.addEventListener('pointermove', (event) => {
+			if (event.pointerId !== drag?.id) return;
+			const dx = event.clientX - drag.x;
+			if (!drag.side) {
+				const dy = event.clientY - drag.y;
+				if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+				if (Math.abs(dy) >= Math.abs(dx)) {
+					drag = null;
+					return;
+				}
+				stage.classList.add('is-dragging');
+			}
+
+			// Dragging left reveals the next photo on the right, and vice versa.
+			const side = -Math.sign(dx);
+			if (side && side !== drag.side) {
+				prepare(wrap(index + side), side);
+				drag.side = side;
+			}
+			drag.offset = Math.max(-100, Math.min(100, dx / drag.width * 100));
+			slides.style.transform = `translateX(${drag.offset}%)`;
+		});
+
+		const release = (event) => {
+			if (event.pointerId !== drag?.id) return;
+			const { side, offset, width, start } = drag;
+			drag = null;
+			if (!side) return;
+			stage.classList.remove('is-dragging');
+			const distance = Math.abs(offset) * width / 100;
+			const flick = distance >= 24 && event.timeStamp - start < 220;
+			const change = event.type === 'pointerup' && (flick || distance >= Math.min(width * 0.16, 80));
+			settle(change ? wrap(index + side) : index, side, offset);
+		};
+		stage.addEventListener('pointerup', release);
+		stage.addEventListener('pointercancel', release);
+		stage.addEventListener('lostpointercapture', release);
+
+		return { show, step: (side) => show(wrap(index + side), side) };
+	};
+
 	const bindProjectModal = ({
 		getCards,
 		titleSelector,
 		textSelector,
-		getImageLinks,
+		getCardImages,
 		labelClose,
 		labelPrev,
 		labelNext,
 		hashSync = false,
 		openPageUrl = '',
 		openPageLabel = '',
-		glass = false,
 	}) => {
 		const modal = ensureProjectModal();
 		const modalBody = modal.querySelector('.construction-project-modal__body');
 		const modalDialog = modal.querySelector('.construction-project-modal__dialog');
-		let activeIndex = -1;
-		let activeImageIndex = 0;
+		const layers = [modal.querySelector('.construction-project-modal__backdrop'), modalDialog];
+		let activeCard = null;
+		let gallery = null;
 		let lastFocus = null;
 		let ownsOpen = false;
-
-		const getCardImages = (card) => {
-			const links = getImageLinks(card);
-			return links
-				.map((link) => {
-					const img = link.querySelector('img');
-					return {
-						full: link.getAttribute('href'),
-						thumb: img ? img.getAttribute('src') : link.getAttribute('href'),
-						alt: img ? img.getAttribute('alt') || '' : '',
-					};
-				})
-				.filter((item) => item.full);
-		};
 
 		const setHash = (slug) => {
 			if (!hashSync) {
@@ -164,112 +282,17 @@
 		};
 
 		const setBodyLock = (locked) => {
-			document.documentElement.classList.toggle('has-project-modal', locked);
-			document.body.classList.toggle('has-project-modal', locked);
-			document.documentElement.classList.toggle('is-home-project-modal', locked && glass);
-			document.body.classList.toggle('is-home-project-modal', locked && glass);
-			modal.classList.toggle('is-glass', locked && glass);
-		};
-
-		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		let imageTween = null;
-
-		const showImage = (imageIndex, { direction = null } = {}) => {
-			const cards = getCards();
-			if (activeIndex < 0 || !modalBody || !cards[activeIndex]) {
-				return;
-			}
-			const images = getCardImages(cards[activeIndex]);
-			if (images.length === 0) {
-				return;
-			}
-			const prevIndex = activeImageIndex;
-			const nextIndex = ((imageIndex % images.length) + images.length) % images.length;
-			const current = images[nextIndex];
-			const stage = modalBody.querySelector('.construction-project-viewer__stage');
-			const stageImg = stage ? stage.querySelector('img.construction-project-viewer__stage-img') : null;
-			if (!stage || !stageImg) {
-				return;
-			}
-
-			activeImageIndex = nextIndex;
-			modalBody.querySelectorAll('.construction-project-viewer__thumb').forEach((btn, i) => {
-				btn.classList.toggle('is-active', i === activeImageIndex);
-			});
-
-			if (prevIndex === nextIndex && stageImg.getAttribute('src') === current.full) {
-				return;
-			}
-
-			let slideDir = direction;
-			if (!slideDir && images.length > 1 && stageImg.getAttribute('src')) {
-				const forward = (nextIndex - prevIndex + images.length) % images.length;
-				const backward = (prevIndex - nextIndex + images.length) % images.length;
-				slideDir = forward <= backward ? 'next' : 'prev';
-			}
-
-			const gsap = window.gsap;
-			const canSlide =
-				gsap && !reduceMotion && slideDir && stageImg.getAttribute('src') && stageImg.getAttribute('src') !== current.full;
-
-			stage.querySelectorAll('.construction-project-viewer__stage-img--incoming').forEach((node) => {
-				node.remove();
-			});
-			if (gsap) {
-				gsap.killTweensOf(stageImg);
-			}
-			imageTween = null;
-
-			if (!canSlide) {
-				if (gsap) {
-					gsap.set(stageImg, { clearProps: 'transform' });
+			const root = document.documentElement;
+			if (locked) {
+				const scrollbarWidth = window.innerWidth - root.clientWidth;
+				if (scrollbarWidth > 0) {
+					root.style.setProperty('--project-scrollbar-width', `${scrollbarWidth}px`);
 				}
-				stageImg.src = current.full;
-				stageImg.alt = current.alt;
-				return;
+			} else {
+				root.style.removeProperty('--project-scrollbar-width');
 			}
-
-			// Next: outgoing → left, incoming from right. Prev: opposite.
-			const outX = slideDir === 'next' ? '-100%' : '100%';
-			const inFromX = slideDir === 'next' ? '100%' : '-100%';
-
-			const incoming = stageImg.cloneNode(false);
-			incoming.classList.add('construction-project-viewer__stage-img--incoming');
-			incoming.src = current.full;
-			incoming.alt = current.alt;
-			stage.appendChild(incoming);
-
-			gsap.set(stageImg, { x: 0 });
-			gsap.set(incoming, { x: inFromX });
-
-			imageTween = gsap
-				.timeline({
-					onComplete: () => {
-						stageImg.src = current.full;
-						stageImg.alt = current.alt;
-						gsap.set(stageImg, { clearProps: 'transform' });
-						incoming.remove();
-						imageTween = null;
-					},
-				})
-				.to(
-					stageImg,
-					{
-						x: outX,
-						duration: 0.38,
-						ease: 'power2.inOut',
-					},
-					0
-				)
-				.to(
-					incoming,
-					{
-						x: 0,
-						duration: 0.38,
-						ease: 'power2.inOut',
-					},
-					0
-				);
+			root.classList.toggle('has-project-modal', locked);
+			document.body.classList.toggle('has-project-modal', locked);
 		};
 
 		const escapeHtml = (value) =>
@@ -281,8 +304,8 @@
 		const buildDetailMarkup = (images) => {
 			const thumbs = images
 				.map(
-					(item, i) => `<button type="button" class="construction-project-viewer__thumb" data-image-index="${i}" aria-label="${i + 1}">
-						<img src="${item.thumb}" alt="">
+					(item, i) => `<button type="button" class="construction-project-viewer__thumb${i === 0 ? ' is-active' : ''}" data-image-index="${i}" aria-label="${i + 1}">
+						<img src="${escapeHtml(item.thumb)}" srcset="${escapeHtml(item.srcset || '')}" sizes="90px" decoding="async" fetchpriority="low" alt="">
 					</button>`
 				)
 				.join('');
@@ -294,7 +317,7 @@
 			return `
 				<div class="construction-project-viewer__media">
 					<figure class="construction-project-viewer__stage">
-						<img class="construction-project-viewer__stage-img" src="" alt="">
+						<div class="construction-project-viewer__slides"></div>
 					</figure>
 					<div class="construction-project-viewer__thumbs">${thumbs}</div>
 				</div>
@@ -311,56 +334,36 @@
 			`;
 		};
 
-		const animateOpen = (fromCard, animate = true) => {
+		const animateOpen = (animate) => {
 			const gsap = window.gsap;
 			modal.hidden = false;
 			modal.classList.add('is-open');
-			setBodyLock(true);
 			ownsOpen = true;
 
-			if (!animate || !gsap || reduceMotion || !modalDialog) {
-				if (gsap) {
-					gsap.killTweensOf([modal, modalDialog]);
-					gsap.set(modal, { clearProps: 'opacity,visibility' });
-					gsap.set(modalDialog, { clearProps: 'transform' });
-				}
-				modal.style.opacity = '';
-				modal.style.visibility = '';
-				modal.classList.add('is-visible');
+			if (!gsap || reduceMotion) {
 				return;
 			}
 
-			gsap.killTweensOf([modal, modalDialog]);
-			gsap.set(modal, { autoAlpha: 0 });
-			gsap.set(modalDialog, { scale: 0.92, y: 24, transformOrigin: '50% 50%' });
-
-			if (fromCard) {
-				const from = fromCard.getBoundingClientRect();
-				const dialogRect = modalDialog.getBoundingClientRect();
-				if (from.width > 40 && dialogRect.width > 40) {
-					const x = from.left + from.width / 2 - (dialogRect.left + dialogRect.width / 2);
-					const y = from.top + from.height / 2 - (dialogRect.top + dialogRect.height / 2);
-					gsap.set(modalDialog, { x: x * 0.35, y: y * 0.35 + 24 });
-				}
+			// Fading the parent would hide the backdrop blur until the last frame.
+			gsap.killTweensOf(layers);
+			if (!animate) {
+				gsap.set(layers, { clearProps: 'opacity' });
+				return;
 			}
-
-			gsap.to(modal, { autoAlpha: 1, duration: 0.28, ease: 'power1.out' });
-			gsap.to(modalDialog, {
-				x: 0,
-				y: 0,
-				scale: 1,
-				duration: 0.4,
-				ease: 'power2.out',
-				clearProps: 'transform',
-				onComplete: () => modal.classList.add('is-visible'),
+			gsap.fromTo(layers, { opacity: 0 }, {
+				opacity: 1,
+				duration: 0.16,
+				ease: 'power1.out',
+				clearProps: 'opacity',
 			});
 		};
 
 		const animateClose = (onDone) => {
 			const gsap = window.gsap;
 			const finish = () => {
-				modal.classList.remove('is-open', 'is-visible', 'is-glass');
+				modal.classList.remove('is-open');
 				modal.hidden = true;
+				gallery = null;
 				if (modalBody) {
 					modalBody.innerHTML = '';
 				}
@@ -375,55 +378,47 @@
 				finish();
 				return;
 			}
-			gsap.killTweensOf([modal, modalDialog]);
-			gsap.to(modalDialog, {
-				scale: 0.96,
-				y: 12,
-				duration: 0.2,
-				ease: 'power1.in',
-			});
-			gsap.to(modal, {
-				autoAlpha: 0,
-				duration: 0.2,
+			gsap.killTweensOf(layers);
+			gsap.to(layers, {
+				opacity: 0,
+				duration: 0.12,
 				ease: 'power1.in',
 				onComplete: finish,
 			});
 		};
 
 		const closeProject = () => {
-			if (!ownsOpen && activeIndex < 0 && modal.hidden) {
+			if (!activeCard) {
 				return;
 			}
-			if (!ownsOpen) {
-				return;
-			}
-			getCards().forEach((node) => node.classList.remove('is-active'));
-			activeIndex = -1;
-			activeImageIndex = 0;
+			activeCard.classList.remove('is-active');
+			activeCard = null;
 			setHash('');
 			animateClose(() => {
 				if (lastFocus && typeof lastFocus.focus === 'function') {
-					lastFocus.focus();
+					lastFocus.focus({ preventScroll: true });
 				}
 			});
 		};
 
-		const openProject = (index, fromCard, { animate = true } = {}) => {
-			const cards = getCards();
-			const card = cards[index];
-			if (!card || !modalBody) {
+		const openProject = (card, { animate = true } = {}) => {
+			if (!card || !modalBody || card === activeCard) {
 				return;
 			}
-			const images = getCardImages(card);
-			if (images.length === 0) {
-				return;
-			}
-			if (ownsOpen && activeIndex === index && modal.classList.contains('is-open')) {
+			const cardImages = getCardImages(card);
+			if (cardImages.length === 0) {
 				return;
 			}
 
-			lastFocus = document.activeElement;
-			activeIndex = index;
+			if (!ownsOpen) {
+				lastFocus = document.activeElement;
+				setBodyLock(true);
+			}
+			if (activeCard) {
+				activeCard.classList.remove('is-active');
+			}
+			activeCard = card;
+			activeCard.classList.add('is-active');
 			const titleEl = card.querySelector(titleSelector);
 			const textEl = card.querySelector(textSelector);
 			const bodyEl =
@@ -434,11 +429,9 @@
 			const bodyHtml = bodyEl ? bodyEl.innerHTML.trim() : '';
 			const slug = card.id || card.getAttribute('data-project-slug') || '';
 
-			cards.forEach((node, i) => {
-				node.classList.toggle('is-active', i === index);
-			});
-
-			modalBody.innerHTML = buildDetailMarkup(images);
+			modalBody.innerHTML = buildDetailMarkup(cardImages);
+			const cover = card.querySelector('.construction-project-card__cover img, .construction-home-projects__media img');
+			gallery = bindProjectGallery(modalBody, cardImages, cover);
 			modal.setAttribute('aria-labelledby', 'construction-project-modal-title');
 			const titleNode = modalBody.querySelector('.construction-project-viewer__title');
 			const textNode = modalBody.querySelector('.construction-project-viewer__text');
@@ -452,26 +445,21 @@
 					textNode.textContent = text;
 				}
 			}
-			showImage(0);
 			setHash(slug);
-			animateOpen(fromCard || card, animate);
+			animateOpen(animate);
+			modalDialog.scrollTop = 0;
 
 			const closeBtn = modalBody.querySelector('[data-nav="close"]');
 			if (closeBtn) {
-				closeBtn.focus();
+				closeBtn.focus({ preventScroll: true });
 			}
 		};
 
-		const openBySlug = (slug, fromCard, options) => {
-			const cards = getCards();
-			const index = cards.findIndex(
-				(card) => card.id === slug || card.getAttribute('data-project-slug') === slug
+		const openBySlug = (slug, options) => {
+			const card = getCards().find(
+				(node) => node.id === slug || node.getAttribute('data-project-slug') === slug
 			);
-			if (index < 0) {
-				return false;
-			}
-			openProject(index, fromCard, options);
-			return true;
+			openProject(card, options);
 		};
 
 		modal.addEventListener('click', (event) => {
@@ -486,7 +474,7 @@
 			const thumb = event.target.closest('[data-image-index]');
 			if (thumb && modal.contains(thumb)) {
 				event.preventDefault();
-				showImage(Number(thumb.getAttribute('data-image-index')));
+				gallery?.show(Number(thumb.dataset.imageIndex));
 				return;
 			}
 			const nav = event.target.closest('[data-nav]');
@@ -495,9 +483,9 @@
 			}
 			const action = nav.getAttribute('data-nav');
 			if (action === 'prev') {
-				showImage(activeImageIndex - 1, { direction: 'prev' });
+				gallery?.step(-1);
 			} else if (action === 'next') {
-				showImage(activeImageIndex + 1, { direction: 'next' });
+				gallery?.step(1);
 			}
 		});
 
@@ -510,10 +498,10 @@
 				closeProject();
 			} else if (event.key === 'ArrowLeft') {
 				event.preventDefault();
-				showImage(activeImageIndex - 1, { direction: 'prev' });
+				gallery?.step(-1);
 			} else if (event.key === 'ArrowRight') {
 				event.preventDefault();
-				showImage(activeImageIndex + 1, { direction: 'next' });
+				gallery?.step(1);
 			}
 		});
 
@@ -532,7 +520,7 @@
 					}
 					return;
 				}
-				openBySlug(slug, null, { animate });
+				openBySlug(slug, { animate });
 			},
 		};
 	};
@@ -551,12 +539,15 @@
 			getCards: () => Array.from(projectsRoot.querySelectorAll('.construction-project-card')),
 			titleSelector: '.construction-project-card__title',
 			textSelector: '.construction-project-card__text',
-			getImageLinks: (card) => Array.from(card.querySelectorAll('a.construction-lightbox[href]')),
+			getCardImages: (card) => Array.from(card.querySelectorAll('a.construction-lightbox[href]'), (link) => {
+				const img = link.querySelector('img');
+				const full = link.getAttribute('href');
+				return { full, thumb: img?.getAttribute('src') || full, srcset: img?.srcset, alt: img?.alt || '' };
+			}).filter((image) => image.full),
 			labelClose: projectsRoot.getAttribute('data-label-close') || 'Close',
 			labelPrev: projectsRoot.getAttribute('data-label-prev') || 'Previous',
 			labelNext: projectsRoot.getAttribute('data-label-next') || 'Next',
 			hashSync: true,
-			glass: true,
 		});
 
 		if (grid) {
@@ -569,11 +560,7 @@
 				if (link) {
 					event.preventDefault();
 				}
-				const cards = Array.from(projectsRoot.querySelectorAll('.construction-project-card'));
-				const index = cards.indexOf(card);
-				if (index >= 0) {
-					projectsModal.openProject(index, card);
-				}
+				projectsModal.openProject(card);
 			});
 		}
 
@@ -645,35 +632,17 @@
 	// Homepage: open the same project modal over glass (stay on index).
 	const homeProjects = document.querySelector('[data-home-projects]');
 	if (homeProjects) {
-		const getHomeCards = () => {
-			const liveSet = homeProjects.querySelector(
-				'.construction-home-projects__set:not([aria-hidden="true"])'
-			);
-			if (liveSet) {
-				return Array.from(liveSet.querySelectorAll('.construction-home-projects__card'));
-			}
-			return Array.from(homeProjects.querySelectorAll('.construction-home-projects__card')).filter(
-				(card) => !card.closest('[aria-hidden="true"]')
-			);
-		};
-
 		const homeModal = bindProjectModal({
-			getCards: getHomeCards,
+			getCards: () => Array.from(homeProjects.querySelectorAll('.construction-home-projects__card:not([aria-hidden])')),
 			titleSelector: '.construction-home-projects__name',
 			textSelector: '.construction-home-projects__blurb',
-			getImageLinks: (card) => {
-				const gallery = card.querySelector('.construction-home-projects__gallery');
-				return gallery
-					? Array.from(gallery.querySelectorAll('a.construction-lightbox[href]'))
-					: [];
-			},
+			getCardImages: (card) => JSON.parse(card.querySelector('.construction-home-projects__body').dataset.images),
 			labelClose: homeProjects.getAttribute('data-label-close') || 'Close',
 			labelPrev: homeProjects.getAttribute('data-label-prev') || 'Previous',
 			labelNext: homeProjects.getAttribute('data-label-next') || 'Next',
 			hashSync: false,
 			openPageUrl: homeProjects.getAttribute('data-projects-url') || '',
 			openPageLabel: homeProjects.getAttribute('data-label-open-page') || '',
-			glass: true,
 		});
 
 		// Bubble phase so marquee drag can suppress the synthetic click first.
@@ -690,234 +659,9 @@
 				return;
 			}
 			event.preventDefault();
-			const card = link.closest('.construction-home-projects__card');
-			homeModal.openBySlug(slug, card, { animate: true });
+			homeModal.openBySlug(slug);
 		});
 	}
-
-	// Native scrolling with preloaded repeats, like JanogaGo's client carousel.
-	(() => {
-		const marquee = document.querySelector('[data-home-projects-marquee]');
-		const track = document.querySelector('[data-home-projects-track]');
-		if (!marquee || !track || track.dataset.marqueeReady === '1') {
-			return;
-		}
-
-		const cards = Array.from(track.children).filter((node) =>
-			node.classList.contains('construction-home-projects__card')
-		);
-		if (cards.length === 0) {
-			return;
-		}
-
-		const set = document.createElement('div');
-		set.className = 'construction-home-projects__set';
-		cards.forEach((card) => set.appendChild(card));
-		track.appendChild(set);
-		track.dataset.marqueeReady = '1';
-
-		const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-		const speed = 32;
-		const dragThreshold = 6;
-		let centreBatch = 0;
-		let loopWidth = 0;
-		let frame;
-		let lastFrameTime = 0;
-		let scrollRemainder = 0;
-		let resumeTimer;
-		let resizeTimer;
-		let pointerId = null;
-		let touchActive = false;
-		let hovering = false;
-		let focused = false;
-		let visible = false;
-		let imagesReady = false;
-		let dragging = false;
-		let startX = 0;
-		let startY = 0;
-		let lastX = 0;
-		let suppressClickUntil = 0;
-		let viewportWidth = window.innerWidth;
-
-		const canAutoplay = () => loopWidth && imagesReady && visible && !motionQuery.matches &&
-			!document.hidden && pointerId === null && !touchActive && !hovering && !focused &&
-			!document.body.classList.contains('has-project-modal');
-		const pause = () => {
-			window.clearTimeout(resumeTimer);
-			if (frame !== undefined) window.cancelAnimationFrame(frame);
-			frame = undefined;
-			lastFrameTime = 0;
-			scrollRemainder = 0;
-		};
-		const recenter = () => {
-			if (!loopWidth || focused) return;
-			const left = marquee.scrollLeft;
-			const remaining = marquee.scrollWidth - marquee.clientWidth - left;
-			if (left >= loopWidth && remaining >= loopWidth) return;
-			// Move by whole repeats. No DOM changes or image loading during a swipe.
-			const phase = ((left % loopWidth) + loopWidth) % loopWidth;
-			marquee.scrollLeft = centreBatch * loopWidth + phase;
-		};
-		const tick = (timestamp) => {
-			frame = undefined;
-			if (!canAutoplay()) return;
-			if (!lastFrameTime) lastFrameTime = timestamp;
-			scrollRemainder += Math.min(timestamp - lastFrameTime, 48) * speed / 1000;
-			lastFrameTime = timestamp;
-			const distance = Math.floor(scrollRemainder);
-			scrollRemainder -= distance;
-			if (distance) marquee.scrollLeft += distance;
-			recenter();
-			frame = window.requestAnimationFrame(tick);
-		};
-		const resume = () => {
-			window.clearTimeout(resumeTimer);
-			if (!canAutoplay()) return;
-			resumeTimer = window.setTimeout(() => {
-				if (!canAutoplay() || frame !== undefined) return;
-				lastFrameTime = 0;
-				frame = window.requestAnimationFrame(tick);
-			}, 700);
-		};
-		const createClone = () => {
-			const clone = set.cloneNode(true);
-			clone.setAttribute('aria-hidden', 'true');
-			// Project details come from the original cards; repeats only need their covers.
-			clone.querySelectorAll('.construction-home-projects__body, .construction-home-projects__gallery').forEach((node) => node.remove());
-			clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
-			clone.querySelectorAll('a, button, [tabindex]').forEach((node) => node.setAttribute('tabindex', '-1'));
-			return clone;
-		};
-		const measure = () => {
-			pause();
-			const oldPhase = loopWidth ? ((marquee.scrollLeft % loopWidth) + loopWidth) % loopWidth / loopWidth : 0;
-			const styles = window.getComputedStyle(track);
-			const gap = Number.parseFloat(styles.columnGap || styles.gap) || 0;
-			loopWidth = set.getBoundingClientRect().width + gap;
-			if (!loopWidth) return;
-			// Enough prebuilt content on either side, even with one project on a wide screen.
-			const nextCentre = Math.max(3, Math.ceil(marquee.clientWidth / loopWidth) + 2);
-			if (nextCentre !== centreBatch) {
-				Array.from(track.children).forEach((batch) => { if (batch !== set) batch.remove(); });
-				centreBatch = nextCentre;
-				for (let i = 0; i < centreBatch; i++) track.insertBefore(createClone(), set);
-				for (let i = 0; i < centreBatch; i++) track.appendChild(createClone());
-			}
-			marquee.scrollLeft = centreBatch * loopWidth + oldPhase * loopWidth;
-			resume();
-		};
-
-		const coverImages = cards.flatMap((card) => Array.from(card.querySelectorAll('.construction-home-projects__media img')));
-		coverImages.forEach((image) => { image.loading = 'eager'; });
-		measure();
-		Promise.all(coverImages.map((image) => image.decode().catch(() => {}))).then(() => {
-			imagesReady = true;
-			resume();
-		});
-		if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
-
-		marquee.addEventListener('scroll', () => {
-			recenter();
-			if (touchActive) suppressClickUntil = performance.now() + 400;
-			// Native touch/trackpad momentum keeps resetting this delay after release.
-			if (frame === undefined) resume();
-		}, { passive: true });
-		marquee.addEventListener('pointerdown', (event) => {
-			if (!event.isPrimary || event.button !== 0 || pointerId !== null) return;
-			// Mouse scrubbing should not focus a repeated link or latch the keyboard pause.
-			if (event.pointerType === 'mouse') event.preventDefault();
-			pause();
-			pointerId = event.pointerId;
-			startX = lastX = event.clientX;
-			startY = event.clientY;
-			dragging = false;
-			suppressClickUntil = 0;
-		}, { passive: false });
-		window.addEventListener('pointermove', (event) => {
-			if (event.pointerId !== pointerId) return;
-			const dx = event.clientX - startX;
-			const dy = event.clientY - startY;
-			if (!dragging && (Math.abs(dx) < dragThreshold || Math.abs(dx) <= Math.abs(dy))) return;
-			dragging = true;
-			suppressClickUntil = performance.now() + 400;
-			// Touch keeps the browser's native scrolling and momentum.
-			if (event.pointerType !== 'mouse') return;
-			event.preventDefault();
-			marquee.classList.add('is-dragging');
-			if (!marquee.hasPointerCapture(event.pointerId)) marquee.setPointerCapture(event.pointerId);
-			marquee.scrollLeft -= event.clientX - lastX;
-			lastX = event.clientX;
-			recenter();
-		}, { passive: false });
-		const releasePointer = (event) => {
-			if (event.pointerId !== pointerId) return;
-			if (dragging) suppressClickUntil = performance.now() + 400;
-			pointerId = null;
-			dragging = false;
-			marquee.classList.remove('is-dragging');
-			resume();
-		};
-		window.addEventListener('pointerup', releasePointer, { passive: true });
-		window.addEventListener('pointercancel', releasePointer, { passive: true });
-		marquee.addEventListener('lostpointercapture', releasePointer, { passive: true });
-		marquee.addEventListener('touchstart', () => {
-			touchActive = true;
-			pause();
-		}, { passive: true });
-		const releaseTouch = (event) => {
-			touchActive = event.touches.length > 0;
-			resume();
-		};
-		marquee.addEventListener('touchend', releaseTouch, { passive: true });
-		marquee.addEventListener('touchcancel', releaseTouch, { passive: true });
-		marquee.addEventListener('dragstart', (event) => event.preventDefault());
-		marquee.addEventListener('click', (event) => {
-			if (event.detail === 0 || performance.now() >= suppressClickUntil) return;
-			event.preventDefault();
-			event.stopPropagation();
-			suppressClickUntil = 0;
-		}, true);
-		marquee.addEventListener('wheel', (event) => {
-			// Let vertical wheel input continue scrolling the page.
-			if (!event.deltaX && !event.shiftKey) return;
-			pause();
-			resume();
-		}, { passive: true });
-		marquee.addEventListener('pointerenter', (event) => {
-			if (event.pointerType !== 'mouse') return;
-			hovering = true;
-			pause();
-		});
-		marquee.addEventListener('pointerleave', (event) => {
-			if (event.pointerType !== 'mouse') return;
-			hovering = false;
-			resume();
-		});
-		marquee.addEventListener('focusin', (event) => {
-			focused = event.target.matches(':focus-visible');
-			if (focused) pause();
-		});
-		marquee.addEventListener('focusout', (event) => {
-			focused = marquee.contains(event.relatedTarget) && event.relatedTarget.matches(':focus-visible');
-			resume();
-		});
-		document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
-		motionQuery.addEventListener('change', () => motionQuery.matches ? pause() : resume());
-		new IntersectionObserver((entries) => {
-			visible = entries[0].isIntersecting;
-			if (visible) resume(); else pause();
-		}).observe(marquee);
-		new MutationObserver(() => {
-			if (document.body.classList.contains('has-project-modal')) pause(); else resume();
-		}).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-		window.addEventListener('resize', () => {
-			// Mobile browser bars change height without changing the card layout.
-			if (window.innerWidth === viewportWidth) return;
-			viewportWidth = window.innerWidth;
-			window.clearTimeout(resizeTimer);
-			resizeTimer = window.setTimeout(measure, 120);
-		});
-	})();
 
 	const gsap = window.gsap;
 

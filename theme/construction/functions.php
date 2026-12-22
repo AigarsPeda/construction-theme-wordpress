@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CONSTRUCTION_VERSION', '0.9.49' );
+define( 'CONSTRUCTION_VERSION', '0.9.57' );
 
 require get_template_directory() . '/inc/i18n.php';
 require get_template_directory() . '/inc/settings.php';
@@ -21,6 +21,8 @@ require get_template_directory() . '/inc/homepage-content.php';
 require get_template_directory() . '/inc/projects-content.php';
 require get_template_directory() . '/inc/projects-cpt.php';
 require get_template_directory() . '/inc/blocks.php';
+require get_template_directory() . '/inc/documents-icons.php';
+require get_template_directory() . '/inc/documents-seo.php';
 require get_template_directory() . '/inc/contacts-content.php';
 require get_template_directory() . '/inc/audience-pages-content.php';
 require get_template_directory() . '/inc/estimate-pages-content.php';

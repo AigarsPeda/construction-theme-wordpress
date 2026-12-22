@@ -108,7 +108,8 @@ function construction_privacy_footer_links() {
 
 add_action( 'wp_footer', function () {
 	$copy = construction_privacy_copy();
-	echo '<section class="construction-cookie-banner" id="construction-cookie-banner" aria-labelledby="construction-cookie-title" hidden><div class="construction-cookie-copy"><h2 id="construction-cookie-title">' . esc_html( $copy['title'] ) . '</h2><p>' . esc_html( $copy['text'] ) . '</p>';
+	$snippet = construction_is_documents_page() ? ' data-nosnippet' : '';
+	echo '<section class="construction-cookie-banner" id="construction-cookie-banner" aria-labelledby="construction-cookie-title" hidden' . $snippet . '><div class="construction-cookie-copy"><h2 id="construction-cookie-title">' . esc_html( $copy['title'] ) . '</h2><p>' . esc_html( $copy['text'] ) . '</p>';
 	if ( construction_privacy_url() ) { echo '<a href="' . esc_url( construction_privacy_url() ) . '">' . esc_html( $copy['privacy'] ) . '</a>'; }
 	echo '</div><div class="construction-cookie-actions"><button type="button" data-cookie-choice="false">' . esc_html( $copy['reject'] ) . '</button><button type="button" data-cookie-choice="true">' . esc_html( $copy['accept'] ) . '</button><button type="button" class="construction-cookie-close" data-cookie-close hidden>' . esc_html( $copy['close'] ) . '</button></div></section>';
 } );

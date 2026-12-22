@@ -1,0 +1,107 @@
+{
+  "lv": {
+    "title": "Būvniecības dokumentācija un nodošana ekspluatācijā",
+    "slug": "buvdokumentu-kartosana",
+    "menu_label": "Būvdokumentu kārtošana",
+    "lead": "Sakārtojam būvniecības dokumentāciju visos projekta posmos un pārstāvam jūsu intereses līdz būves pieņemšanai ekspluatācijā.",
+    "hero_alt": "Ēkas stāva plāns ar rasēšanas piederumiem",
+    "cta": "Sazinieties ar mums",
+    "sections": [
+      {
+        "title": "Būvniecības dokumentācijas sakārtošana",
+        "steps": [
+          ["Dokumentācijas un objekta audits", "Pārbaudīsim esošos dokumentus un būves atbilstību būvprojektam, identificēsim neatbilstības un atkāpes."],
+          ["Izpilddokumentācijas sagatavošana", "Sakārtosim būvdarbu žurnālu, materiālu uzskaiti, darbu pārbaudes un pieņemšanas aktus, nepieciešamos mērījumus un citus obligātos dokumentus."],
+          ["Atļaujas un saskaņojumi būvdarbu laikā", "Sagatavosim nepieciešamās atļaujas un saskaņosim būvdarbus ar atbildīgajām institūcijām un inženierkomunikāciju turētājiem."],
+          ["Darbs ar Būvniecības informācijas sistēmu", "Sakārtosim nepieciešamo informāciju un dokumentāciju Būvniecības informācijas sistēmā (BIS)."],
+          ["Izmaiņu saskaņošana", "Palīdzēsim noformēt un saskaņot būvprojekta izmaiņas, ja darbu gaitā ir bijušas atkāpes no sākotnējā projekta."],
+          ["Vēsturisko būvdarbu legalizācija", "Sakārtosim iepriekš veiktu, nesaskaņotu būvdarbu dokumentāciju un palīdzēsim legalizēt šos darbus atbilstoši spēkā esošajiem normatīvajiem aktiem."]
+        ]
+      },
+      {
+        "title": "Būvju nodošana ekspluatācijā",
+        "steps": [
+          ["Obligāto pārbaužu organizēšana", "Koordinēsim inženiertīklu pārbaudes, mērījumus, energoefektivitātes sertifikāciju un kadastrālo uzmērīšanu Valsts zemes dienestā (VZD)."],
+          ["Atzinumu saņemšana", "Sazināsimies ar valsts un pašvaldību institūcijām un inženiertīklu turētājiem, lai saņemtu būves nodošanai ekspluatācijā nepieciešamos atzinumus."],
+          ["Iesnieguma sagatavošana", "Sagatavosim nepieciešamos iesniegumus, tostarp apliecinājumu par būves gatavību ekspluatācijai."],
+          ["Objekta pieņemšana", "Pārstāvēsim jūsu intereses būvvaldes komisijas pārbaudēs objektā līdz pat akta saņemšanai par būves pieņemšanu ekspluatācijā."]
+        ]
+      }
+    ],
+    "seo": {
+      "title": "Būvdokumentu kārtošana un nodošana ekspluatācijā %sep% %sitename%",
+      "description": "Būvdokumentu kārtošana un būvju nodošana ekspluatācijā. Sagatavojam izpilddokumentāciju, sakārtojam datus BIS un pārstāvam jūs būvvaldē.",
+      "keywords": "būvdokumentu kārtošana,būvniecības dokumentācija,nodošana ekspluatācijā"
+    }
+  },
+  "en": {
+    "title": "Construction documentation and building approval for use",
+    "slug": "construction-documentation",
+    "menu_label": "Construction documents",
+    "lead": "We put your construction documents in order at every stage of the project and represent you until the building is approved for use.",
+    "hero_alt": "A floor plan with drafting tools",
+    "cta": "Contact us",
+    "sections": [
+      {
+        "title": "Preparing construction documents",
+        "steps": [
+          ["Document review and site inspection", "We review your existing documents and check the building against the approved plans to identify any discrepancies."],
+          ["As-built documentation", "We compile the site diary, materials records, inspection and acceptance reports, measurement results and other required documents."],
+          ["Permits and approvals during construction", "We prepare permit applications and coordinate approvals with the relevant authorities and utility providers."],
+          ["Construction Information System (BIS)", "We organise the information and documents for your project in Latvia’s Construction Information System (BIS)."],
+          ["Approval of design changes", "If the work differs from the original plans, we help you document the changes and obtain approval."],
+          ["Previously unapproved building work", "We put the records for past work in order and help you obtain the necessary approvals under current regulations."]
+        ]
+      },
+      {
+        "title": "Getting your building approved for use",
+        "steps": [
+          ["Required inspections", "We coordinate utility system inspections, measurements, energy performance certification and the cadastral survey with the State Land Service (VZD)."],
+          ["Official clearances", "We work with national and municipal authorities and utility providers to obtain the clearances required for approval."],
+          ["Preparing the application", "We prepare the applications, including the declaration that the building is ready for use."],
+          ["Final inspection and approval", "We represent you during site inspections by the building authority until you receive the certificate approving the building for use."]
+        ]
+      }
+    ],
+    "seo": {
+      "title": "Construction documentation and building approval %sep% %sitename%",
+      "description": "Construction documentation and building approval in Latvia. We prepare as-built documents, update BIS records and represent you at the final inspection.",
+      "keywords": "construction documentation,building approval,as-built documentation"
+    }
+  },
+  "ru": {
+    "title": "Строительная документация и ввод в эксплуатацию",
+    "slug": "stroitelnaya-dokumentatsiya",
+    "menu_label": "Документация",
+    "lead": "Приведём в порядок строительную документацию на всех этапах проекта и будем представлять ваши интересы вплоть до ввода объекта в эксплуатацию.",
+    "hero_alt": "План этажа и чертёжные принадлежности",
+    "cta": "Свяжитесь с нами",
+    "sections": [
+      {
+        "title": "Оформление строительной документации",
+        "steps": [
+          ["Аудит документации и осмотр объекта", "Проверим имеющиеся документы и соответствие объекта строительному проекту, выявим расхождения и отступления от проекта."],
+          ["Подготовка исполнительной документации", "Приведём в порядок журнал строительных работ, учёт материалов, акты проверки и приёмки работ, результаты измерений и другие обязательные документы."],
+          ["Разрешения и согласования в ходе строительства", "Подготовим документы для получения разрешений и согласуем работы с ответственными учреждениями и владельцами инженерных сетей."],
+          ["Работа в информационной системе строительства", "Приведём в порядок сведения и документы по вашему проекту в информационной системе строительства (BIS)."],
+          ["Согласование изменений", "Если в ходе работ возникли отступления от первоначального проекта, поможем оформить и согласовать изменения."],
+          ["Легализация ранее выполненных работ", "Оформим документацию на ранее выполненные без согласования работы и поможем узаконить их в соответствии с действующими нормами."]
+        ]
+      },
+      {
+        "title": "Ввод объекта в эксплуатацию",
+        "steps": [
+          ["Организация обязательных проверок", "Скоординируем проверки инженерных сетей, замеры, сертификацию энергоэффективности и кадастровый обмер в Государственной земельной службе (VZD)."],
+          ["Получение заключений", "Свяжемся с государственными и муниципальными учреждениями и владельцами инженерных сетей, чтобы получить необходимые для ввода объекта в эксплуатацию заключения."],
+          ["Подготовка заявления", "Подготовим необходимые заявления, в том числе подтверждение готовности объекта к эксплуатации."],
+          ["Приёмка объекта", "Будем представлять ваши интересы при осмотрах объекта комиссией строительной управы до получения акта о приёмке объекта в эксплуатацию."]
+        ]
+      }
+    ],
+    "seo": {
+      "title": "Строительная документация и ввод в эксплуатацию %sep% %sitename%",
+      "description": "Строительная документация и ввод зданий в эксплуатацию в Латвии. Подготовим исполнительную документацию, оформим данные в BIS и организуем проверки.",
+      "keywords": "строительная документация,ввод в эксплуатацию,исполнительная документация"
+    }
+  }
+}

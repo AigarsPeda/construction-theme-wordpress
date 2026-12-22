@@ -3,8 +3,8 @@
  * Request form ("Pieteikums").
  *
  * A modal form opened by any core Button that carries the CSS class
- * `construction-request` (`construction-request--estimate` and
- * `construction-request--assessment` preset the request type). Editors manage
+ * `construction-request` (use `--estimate`, `--assessment` or
+ * `--documents` to preset the request type). Editors manage
  * the fields (shown / required), every text, the error messages and the
  * confirmation email per language under Appearance → Request form. The
  * "Request form" block shows the same form inside page content (Contacts).
@@ -62,9 +62,11 @@ function construction_request_text_keys(): array {
 		'success_text'           => array( __( 'Success text', 'construction' ), 'textarea' ),
 		'placeholder_estimate'   => array( __( 'Message hint for cost estimate requests', 'construction' ), 'textarea' ),
 		'placeholder_assessment' => array( __( 'Message hint for project assessment requests', 'construction' ), 'textarea' ),
+		'placeholder_documents'  => array( __( 'Message hint for construction documents', 'construction' ), 'textarea' ),
 		'type_general'           => array( __( 'Request type: general (also the default title)', 'construction' ), 'text' ),
 		'type_estimate'          => array( __( 'Request type: cost estimate', 'construction' ), 'text' ),
 		'type_assessment'        => array( __( 'Request type: project assessment', 'construction' ), 'text' ),
+		'type_documents'         => array( __( 'Request type: construction documents', 'construction' ), 'text' ),
 		'err_required'           => array( __( 'Error: required field is empty', 'construction' ), 'text' ),
 		'err_email'              => array( __( 'Error: invalid email', 'construction' ), 'text' ),
 		'err_phone'              => array( __( 'Error: invalid phone number', 'construction' ), 'text' ),
@@ -123,9 +125,11 @@ function construction_request_defaults(): array {
 				'success_text'           => 'Mēs ar jums sazināsimies pēc iespējas drīzāk.',
 				'placeholder_estimate'   => 'Piemēram: mājas tips un platība, projekta stadija, pieejamie rasējumi.',
 				'placeholder_assessment' => 'Piemēram: objekta atrašanās vieta, plānotā izmantošana, pieejamā dokumentācija.',
+				'placeholder_documents'  => 'Īsi aprakstiet būves veidu, esošo situāciju un Jums nepieciešamo pakalpojumu.',
 				'type_general'           => 'Pieteikums',
 				'type_estimate'          => 'Tāmes izstrāde',
 				'type_assessment'        => 'Projekta izvērtēšana',
+				'type_documents'         => 'Būvdokumentu kārtošana',
 				'err_required'           => 'Lūdzu, aizpildiet šo lauku.',
 				'err_email'              => 'Lūdzu, ievadiet derīgu e-pasta adresi.',
 				'err_phone'              => 'Lūdzu, ievadiet derīgu tālruņa numuru.',
@@ -166,9 +170,11 @@ function construction_request_defaults(): array {
 				'success_text'           => 'We will get back to you as soon as possible.',
 				'placeholder_estimate'   => 'For example: house type and floor area, design stage, drawings available.',
 				'placeholder_assessment' => 'For example: property location, intended use, documentation available.',
+				'placeholder_documents'  => 'Briefly describe the type of building, the current situation and the service you need.',
 				'type_general'           => 'Request',
 				'type_estimate'          => 'Cost estimate',
 				'type_assessment'        => 'Project assessment',
+				'type_documents'         => 'Construction documentation',
 				'err_required'           => 'Please fill in this field.',
 				'err_email'              => 'Please enter a valid email address.',
 				'err_phone'              => 'Please enter a valid phone number.',
@@ -209,9 +215,11 @@ function construction_request_defaults(): array {
 				'success_text'           => 'Мы свяжемся с вами в ближайшее время.',
 				'placeholder_estimate'   => 'Например: тип и площадь дома, стадия проекта, имеющиеся чертежи.',
 				'placeholder_assessment' => 'Например: расположение объекта, планируемое использование, имеющаяся документация.',
+				'placeholder_documents'  => 'Кратко опишите тип объекта, текущую ситуацию и необходимую вам услугу.',
 				'type_general'           => 'Заявка',
 				'type_estimate'          => 'Составление сметы',
 				'type_assessment'        => 'Оценка проекта',
+				'type_documents'         => 'Оформление строительной документации',
 				'err_required'           => 'Пожалуйста, заполните это поле.',
 				'err_email'              => 'Пожалуйста, введите действительный адрес электронной почты.',
 				'err_phone'              => 'Пожалуйста, введите действительный номер телефона.',
@@ -391,7 +399,7 @@ function construction_request_render_settings(): void {
 	?>
 	<div class="wrap construction-request-admin">
 		<h1><?php echo esc_html__( 'Request form', 'construction' ); ?></h1>
-		<p><?php echo esc_html__( 'The form opens in a window when a visitor clicks a button that has the CSS class construction-request (Block → Advanced → Additional CSS class). Use construction-request--estimate or construction-request--assessment to preset the request type. The window title is the button text.', 'construction' ); ?></p>
+		<p><?php echo esc_html__( 'The form opens in a window when a visitor clicks a button that has the CSS class construction-request (Block → Advanced → Additional CSS class). Use construction-request--estimate, construction-request--assessment or construction-request--documents to preset the request type. The window title is the button text.', 'construction' ); ?></p>
 		<p><?php echo esc_html__( 'Emails are sent with the site mailer (WP Mail SMTP). Leave a text box empty to use the default text.', 'construction' ); ?></p>
 		<?php settings_errors( CONSTRUCTION_REQUEST_OPTION ); ?>
 
@@ -600,6 +608,7 @@ function construction_request_form_markup( string $prefix, string $title, bool $
 			'general'    => (string) ( $copy['placeholders']['message'] ?? '' ),
 			'estimate'   => $t( 'placeholder_estimate' ),
 			'assessment' => $t( 'placeholder_assessment' ),
+			'documents'  => $t( 'placeholder_documents' ),
 		),
 	);
 
@@ -691,7 +700,7 @@ function construction_request_render_dialog(): void {
 	$close = construction_request_text( $lang, 'close' );
 	?>
 	<dialog class="construction-request-form construction-request-form--dialog" id="construction-request" aria-labelledby="construction-request-title" data-request-form>
-		<div class="construction-request-form__panel">
+		<div class="construction-request-form__panel"<?php echo construction_is_documents_page() ? ' data-nosnippet' : ''; ?>>
 			<button type="button" class="construction-request-form__close" data-request-close>
 				<span class="screen-reader-text"><?php echo esc_html( $close ); ?></span>
 			</button>
@@ -877,7 +886,7 @@ function construction_request_handle( WP_REST_Request $request ): WP_REST_Respon
 		);
 	}
 
-	$type = in_array( $raw['type'] ?? '', array( 'estimate', 'assessment' ), true ) ? (string) $raw['type'] : 'general';
+	$type = in_array( $raw['type'] ?? '', array( 'estimate', 'assessment', 'documents' ), true ) ? (string) $raw['type'] : 'general';
 	$page = absint( $raw['page'] ?? 0 );
 	if ( $page && 'publish' !== get_post_status( $page ) ) {
 		$page = 0;

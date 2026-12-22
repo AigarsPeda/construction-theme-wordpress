@@ -110,7 +110,13 @@ wp --path="/Users/aigarspeda/Local Sites/construction/app/public" eval-file /Use
 
 Use Local's site shell so PHP and the database socket are configured. This check refuses to run outside `construction.local`, creates temporary projects, checks REST saves and rendered cards, and removes the fixtures afterwards.
 
-Homepage carousel regression checks run with `node scripts/tests/home-carousel.cjs`. They cover preloaded repeats, swipe momentum, mouse dragging, click handling, hover and keyboard pauses, and reduced motion. Check physical mobile swipes separately in Safari and Chrome.
+Homepage carousel regression checks run with `node scripts/tests/home-carousel.cjs`. They cover repeat placement, swipe momentum, mouse dragging, click handling, hover and keyboard pauses, and reduced motion. With Local running, `python3 scripts/tests/home-carousel-browser.py` checks both ends of the carousel at four screen sizes while blocking image requests. It uses Python Playwright with Chromium and WebKit. Check physical mobile swipes separately in Safari and Chrome.
+
+Run `python3 scripts/tests/project-gallery-browser.py` with the same Playwright setup to check the project modal on both the homepage and the projects page. It tests mouse dragging, changing direction, looping, buttons and keyboard navigation in both browsers. Chromium also checks touch swipes, cancellation and vertical scrolling.
+
+The construction documentation service uses native WordPress blocks. Its OAKS Build icon collection uses the WordPress 7.2 SVG stroke support. Run `wp eval-file scripts/setup-local-documents.php` in the project directory with Local’s WP-CLI configuration to create any missing LV, EN and RU pages. The script runs only on `construction.local` and preserves page edits. Run `wp eval-file scripts/tests/documents-page.php` to check the translations, menu order, cover image, service grids, icons and request buttons.
+
+With the Local site running, `wp eval-file scripts/tests/documents-seo.php` checks the rendered metadata for all three translations against the public page content and sitemap. The service catalog and localized image descriptions use PHP DOM to read the rendered blocks before WordPress outputs the page head.
 
 Cost-estimating (Tāmēšana) page checks run with `wp --path="/Users/aigarspeda/Local Sites/construction/app/public" eval-file scripts/tests/estimate-page.php`. They verify the three linked pages, their markup, contact links, Rank Math fields, menu items and Media Library images. The check is read-only and runs only on Local. Seed the pages with `/wp-admin/?construction_rebuild_estimate_pages=1`; on a server without the images it downloads them from Unsplash through WordPress.
 

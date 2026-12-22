@@ -97,6 +97,18 @@ Forced reseed: add `&force=1` (overwrites DB content from theme seed).
 
 ---
 
+## Construction documents (Būvdokumentu kārtošana)
+
+In **Pages**, open **Būvniecības dokumentācija un nodošana ekspluatācijā** or its linked English or Russian translation. Use List View to select the **Cover** for the photo, focal point, overlay and height. Edit the heading, introduction and buttons directly on the page.
+
+On the Latvian page, each heading stays in view beside the list on wide screens. The first heading sits on the left and the second on the right. In **List View**, select the outer **Group** to change the dark title background or the **Group** containing the service grid to change the light list background. Use **Styles → Color** for each group. On small screens the heading comes first in both sections. The final **Buttons** block sits below both sections, above the site footer.
+
+Each section contains a **Grid**. In List View, move or duplicate a service by its title to keep its marker, heading and description together. The Latvian page uses small timber-colored dots (**OAKS Build → Punkts**). The English and Russian pages use individual service icons. Select any marker's **Icon** block to change the color or width, or choose **Replace** to select another symbol. Edit the corresponding translation separately.
+
+Edit the search title and description in **Rank Math → Edit Snippet** for each translation. The title also appears in the browser tab. WordPress builds the service catalog for search engines from the visible section headings, service names and descriptions. Keep the existing group classes when rearranging these blocks. The Cover block supplies the translated image description.
+
+Both buttons use the `construction-request--documents` class. Keep it when editing the button label or contact link. Change the message hint and request type under **Appearance → Request form**. Edit each navigation label under **Appearance → Menus** in the corresponding Primary menu.
+
 ## Cost-estimating page (Tāmēšana)
 
 Pages: **tamesana** (LV) / **cost-estimating** (EN) / **sostavlenie-smet** (RU), linked as Polylang translations and listed third in each Primary menu.
@@ -130,7 +142,7 @@ Forced reseed: add `&force=1` (deletes and recreates only the three estimate pag
 
 One form, used in two places:
 
-- **Pop-up:** any button with the CSS class `construction-request` opens it (select the button → Block → Advanced → Additional CSS class). `construction-request--estimate` and `construction-request--assessment` preset the request type and the message hint. The pop-up title is the button text. Currently on: the home hero button, both buttons on the two audience pages, and the two Tāmēšana buttons.
+- **Pop-up:** any button with the CSS class `construction-request` opens it (select the button → Block → Advanced → Additional CSS class). `construction-request--estimate`, `construction-request--assessment` and `construction-request--documents` preset the request type and the message hint. The pop-up title is the button text. The homepage, audience pages, documentation service and Tāmēšana pages use this form.
 - **On a page:** the **Request form** block (block inserter → "Request form"). It sits under the contact details on the Contacts pages; move or remove it like any block.
 
 Without JavaScript the buttons keep their normal link (contacts page).

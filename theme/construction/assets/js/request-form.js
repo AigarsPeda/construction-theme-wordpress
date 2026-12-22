@@ -2,7 +2,7 @@
  * Request form: the dialog and inline "Request form" blocks.
  *
  * Any core Button whose wrapper has the class `construction-request` opens the
- * dialog; `construction-request--estimate` / `--assessment` preset the request
+ * dialog; `--estimate`, `--assessment` and `--documents` preset the request
  * type. Without JavaScript (or <dialog> support) the button keeps its normal
  * link, e.g. to the contacts page.
  */
@@ -10,7 +10,7 @@
 	'use strict';
 
 	const TRIGGER = '.wp-block-button[class*="construction-request"] > a';
-	const TYPES = ['estimate', 'assessment'];
+	const TYPES = ['estimate', 'assessment', 'documents'];
 	const PHONE = /^\+?[0-9 ()\-.]{6,25}$/;
 	const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 

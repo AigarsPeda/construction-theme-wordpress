@@ -1011,25 +1011,26 @@ function construction_render_home_project_card( WP_Post $post, string $lang ): s
 	if ( $title === '' ) {
 		return '';
 	}
-	if ( $ids === array() ) {
-		$cover_html = construction_project_placeholder_figure( 'construction-home-projects__media' );
-		$gallery    = '';
-	} else {
-		$cover_id  = $ids[0];
-		$cover_alt = (string) get_post_meta( $cover_id, '_wp_attachment_image_alt', true );
-		if ( $cover_alt === '' ) {
-			$cover_alt = $title;
+	// Only the cover is displayed here. The modal creates its own images on demand.
+	$gallery    = array();
+	$cover_html = construction_project_placeholder_figure( 'construction-home-projects__media' );
+	foreach ( $ids as $image_id ) {
+		$full = wp_get_attachment_image_url( $image_id, 'full' );
+		if ( ! $full ) {
+			continue;
 		}
-		$cover_html = construction_attachment_figure_html( $cover_id, 'construction-home-projects__media', $cover_alt, 'medium_large', false, '' );
-		$gallery    = '';
-		foreach ( $ids as $img_id ) {
-			$alt = (string) get_post_meta( $img_id, '_wp_attachment_image_alt', true );
-			if ( $alt === '' ) {
-				$alt = $title;
-			}
-			$gallery .= construction_attachment_figure_html( $img_id, 'construction-home-projects__gallery-item', $alt, 'medium_large', true, 'home-project-' . $slug );
+		$alt = (string) get_post_meta( $image_id, '_wp_attachment_image_alt', true );
+		$alt = $alt !== '' ? $alt : $title;
+		if ( ! $gallery ) {
+			$cover_html = construction_home_project_cover( $image_id, $alt );
 		}
+		$gallery[] = array(
+			'full'  => $full,
+			'thumb' => wp_get_attachment_image_url( $image_id, 'medium' ) ?: $full,
+			'alt'   => $alt,
+		);
 	}
+	$images    = esc_attr( wp_json_encode( $gallery, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_AMP ) );
 	$title_e   = esc_html( $title );
 	$label_e   = esc_attr( $title );
 	$plain_e   = esc_html( construction_project_plain_text( $text ) );
@@ -1039,9 +1040,7 @@ function construction_render_home_project_card( WP_Post $post, string $lang ): s
 <div class="construction-home-projects__card" data-project-slug="{$slug_e}">
 {$cover_html}<h3 class="construction-home-projects__name">{$title_e}</h3>
 <p class="construction-home-projects__blurb">{$plain_e}</p>
-<div class="construction-home-projects__body" hidden>{$body_html}</div>
-<div class="construction-home-projects__gallery" hidden>
-{$gallery}</div>
+<div class="construction-home-projects__body" hidden data-images="{$images}">{$body_html}</div>
 <p class="construction-home-projects__card-hit"><a href="{$href}" data-project-open="{$slug_e}" aria-label="{$label_e}">{$title_e}</a></p>
 </div>
 HTML;

@@ -189,6 +189,38 @@ function construction_audience_page_definitions(): array {
 }
 
 /**
+ * Numbered service rows shared by the audience and documentation pages.
+ *
+ * @param list<array{string,string}> $rows Pairs of headings and descriptions.
+ */
+function construction_service_steps_markup( array $rows ): string {
+	$steps = '';
+	foreach ( $rows as $index => $step ) {
+		$number     = esc_html( str_pad( (string) ( $index + 1 ), 2, '0', STR_PAD_LEFT ) );
+		$step_title = esc_html( (string) $step[0] );
+		$step_text  = esc_html( (string) $step[1] );
+		$steps     .= <<<HTML
+			<!-- wp:group {"className":"construction-audience-page__step","layout":{"type":"default"}} -->
+			<div class="wp-block-group construction-audience-page__step">
+				<!-- wp:paragraph {"className":"construction-audience-page__step-number"} -->
+				<p class="construction-audience-page__step-number">{$number}</p>
+				<!-- /wp:paragraph -->
+				<!-- wp:heading {"level":3,"className":"construction-audience-page__step-title"} -->
+				<h3 class="wp-block-heading construction-audience-page__step-title">{$step_title}</h3>
+				<!-- /wp:heading -->
+				<!-- wp:paragraph {"className":"construction-audience-page__step-text"} -->
+				<p class="construction-audience-page__step-text">{$step_text}</p>
+				<!-- /wp:paragraph -->
+			</div>
+			<!-- /wp:group -->
+
+HTML;
+	}
+
+	return $steps;
+}
+
+/**
  * Build one audience page from native Gutenberg blocks.
  */
 function construction_audience_page_content( string $audience, string $lang ): string {
@@ -230,28 +262,7 @@ function construction_audience_page_content( string $audience, string $lang ): s
 		'large'
 	);
 
-	$steps = '';
-	foreach ( $copy['steps'] as $index => $step ) {
-		$number     = esc_html( str_pad( (string) ( $index + 1 ), 2, '0', STR_PAD_LEFT ) );
-		$step_title = esc_html( (string) $step[0] );
-		$step_text  = esc_html( (string) $step[1] );
-		$steps     .= <<<HTML
-			<!-- wp:group {"className":"construction-audience-page__step","layout":{"type":"default"}} -->
-			<div class="wp-block-group construction-audience-page__step">
-				<!-- wp:paragraph {"className":"construction-audience-page__step-number"} -->
-				<p class="construction-audience-page__step-number">{$number}</p>
-				<!-- /wp:paragraph -->
-				<!-- wp:heading {"level":3,"className":"construction-audience-page__step-title"} -->
-				<h3 class="wp-block-heading construction-audience-page__step-title">{$step_title}</h3>
-				<!-- /wp:heading -->
-				<!-- wp:paragraph {"className":"construction-audience-page__step-text"} -->
-				<p class="construction-audience-page__step-text">{$step_text}</p>
-				<!-- /wp:paragraph -->
-			</div>
-			<!-- /wp:group -->
-
-HTML;
-	}
+	$steps = construction_service_steps_markup( $copy['steps'] );
 
 	$scope_items = '';
 	foreach ( $copy['scope'] as $item ) {

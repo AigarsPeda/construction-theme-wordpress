@@ -208,6 +208,13 @@ function construction_media_catalog(): array {
 			'unsplash_url' => 'https://unsplash.com/photos/fNxmdlYHRm8',
 			'download_url' => 'https://images.unsplash.com/photo-1762146828422-50a8bd416d3c?w=2400&h=1350&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.55&q=80&fm=jpg',
 		),
+		'documents_hero'    => array(
+			'file'         => 'lucas-kepner-Yn8D5B8C-eY-unsplash.jpg',
+			'author'       => 'Lucas Kepner',
+			'photo_id'     => 'Yn8D5B8C-eY',
+			'unsplash_url' => 'https://unsplash.com/photos/architectural-blueprints-with-drafting-tools-Yn8D5B8C-eY',
+			'download_url' => 'https://images.unsplash.com/photo-1603901622056-0a5bee231395?w=2400&q=83&fm=jpg',
+		),
 	);
 }
 
@@ -500,6 +507,72 @@ function construction_repair_image_blocks_in_content( string $content ): string 
 }
 
 /**
+ * The carousel can expose any card immediately. Send the actual 2x cover with
+ * the card so a swipe never has to wait for a request or a preview upgrade.
+ */
+function construction_home_cover_data( int $id ): string {
+	$file = get_attached_file( $id );
+	if ( ! $file || wp_is_stream( $file ) || ! function_exists( 'imagewebp' ) ) {
+		return '';
+	}
+
+	// Work from WordPress's smaller copy. Bound memory if a subsize is missing.
+	$size = image_get_intermediate_size( $id, 'medium_large' );
+	if ( $size ) {
+		$file = dirname( $file ) . '/' . wp_basename( $size['file'] );
+	}
+	if ( ! is_readable( $file ) ) {
+		return '';
+	}
+
+	$key    = 'construction_cover_webp_' . $id . '_' . filemtime( $file );
+	$cached = get_transient( $key );
+	if ( is_string( $cached ) ) {
+		return $cached;
+	}
+
+	$info = wp_getimagesize( $file );
+	if ( ! $info || $info[0] * $info[1] > 4000000 ) {
+		return '';
+	}
+	$source = @imagecreatefromstring( (string) file_get_contents( $file ) );
+	if ( ! $source ) {
+		return '';
+	}
+
+	$crop  = image_resize_dimensions( $info[0], $info[1], 592, 444, true );
+	$cover = $source;
+	if ( $crop ) {
+		$cover = imagecreatetruecolor( $crop[4], $crop[5] );
+		imagecopyresampled( $cover, $source, ...$crop );
+	}
+	ob_start();
+	imagewebp( $cover, null, 80 );
+	$bytes = ob_get_clean();
+	if ( ! $bytes ) {
+		return '';
+	}
+	$data = 'data:image/webp;base64,' . base64_encode( $bytes );
+	set_transient( $key, $data, WEEK_IN_SECONDS );
+	return $data;
+}
+
+function construction_home_project_cover( int $id, string $alt ): string {
+	$src = construction_home_cover_data( $id );
+	if ( $src ) {
+		$img = '<img width="592" height="444" decoding="sync" loading="eager" src="' . esc_attr( $src ) . '" alt="' . esc_attr( $alt ) . '">';
+	} else {
+		$img = wp_get_attachment_image( $id, 'medium_large', false, array(
+			'alt'      => $alt,
+			'loading'  => 'eager',
+			'sizes'    => construction_image_sizes_attr( 'construction-home-projects__media' ),
+			'decoding' => 'sync',
+		) );
+	}
+	return '<figure class="wp-block-image construction-home-projects__media">' . $img . '</figure>';
+}
+
+/**
  * Responsive sizes= hint from figure class context.
  */
 function construction_image_sizes_attr( string $class_name ): string {
@@ -512,7 +585,10 @@ function construction_image_sizes_attr( string $class_name ): string {
 	if ( str_contains( $class_name, 'construction-quality__media' ) ) {
 		return '(max-width: 700px) 100vw, 25vw';
 	}
-	if ( str_contains( $class_name, 'construction-project-card__cover' ) || str_contains( $class_name, 'construction-home-projects__media' ) ) {
+	if ( str_contains( $class_name, 'construction-home-projects__media' ) ) {
+		return 'min(78vw, 18.5rem)';
+	}
+	if ( str_contains( $class_name, 'construction-project-card__cover' ) ) {
 		return '(max-width: 700px) 100vw, 33vw';
 	}
 	if ( str_contains( $class_name, 'construction-projects__item' ) ) {
