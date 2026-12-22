@@ -13,8 +13,5 @@ find_overwrites() {
 	' "$1" "$2"
 }
 
-# Comma-separated WP Mail SMTP log tables for a wp-cli runner function name.
-# Usage: mail_log_tables local_wp
-mail_log_tables() {
-	"$1" --skip-plugins --skip-themes db tables '*wpmailsmtp_*' --all-tables-with-prefix --format=csv 2>/dev/null || true
-}
+# WP Mail SMTP and FluentSMTP logs stay in the database that created them.
+MAIL_LOG_TABLES='*wpmailsmtp_*,*fsmpt_*'

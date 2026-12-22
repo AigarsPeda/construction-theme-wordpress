@@ -9,8 +9,8 @@
  * confirmation email per language under Appearance → Request form. The
  * "Request form" block shows the same form inside page content (Contacts).
  *
- * Mail goes out through wp_mail(), so the site's mailer plugin (WP Mail SMTP
- * on production) delivers it. Spam: a honeypot field, a minimum fill time and a
+ * Mail goes through wp_mail() and the mailer configured for this site.
+ * Spam protection includes a honeypot field, a minimum fill time and a
  * per-visitor hourly limit, so the confirmation email cannot be abused to send
  * mail to arbitrary addresses.
  *
@@ -400,7 +400,7 @@ function construction_request_render_settings(): void {
 	<div class="wrap construction-request-admin">
 		<h1><?php echo esc_html__( 'Request form', 'construction' ); ?></h1>
 		<p><?php echo esc_html__( 'The form opens in a window when a visitor clicks a button that has the CSS class construction-request (Block → Advanced → Additional CSS class). Use construction-request--estimate, construction-request--assessment or construction-request--documents to preset the request type. The window title is the button text.', 'construction' ); ?></p>
-		<p><?php echo esc_html__( 'Emails are sent with the site mailer (WP Mail SMTP). Leave a text box empty to use the default text.', 'construction' ); ?></p>
+		<p><?php echo esc_html__( 'Emails use the mailer configured in WordPress. Leave a text box empty to use the default text.', 'construction' ); ?></p>
 		<?php settings_errors( CONSTRUCTION_REQUEST_OPTION ); ?>
 
 		<style>

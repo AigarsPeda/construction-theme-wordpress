@@ -38,8 +38,8 @@ Replace the local WordPress database with the droplet database. The script:
      on Local, or edited here later) — push or deploy it first, or pass
      --allow-overwrite after checking the list;
   2. backs up the current local database;
-  3. keeps Local's own mail and Google settings: production's WP Mail SMTP
-     (Gmail) settings, logs and Site Kit tokens are never copied into Local;
+  3. keeps Local's own mail and Google settings. Production mail credentials,
+     mail logs and Site Kit settings are excluded on the droplet;
   4. streams a fresh database export from the droplet and imports it;
   5. replaces the live URL with http://construction.local;
   6. synchronizes uploads from the droplet into Local;
@@ -146,7 +146,7 @@ TEMP_DIR="$(mktemp -d /tmp/construction-pull.XXXXXX)"
 # 1. Never silently drop Local work that has not reached production yet.
 printf 'Comparing Local and production content...\n'
 REMOTE_TEMP_DIR="$(ssh "${SSH_ARGS[@]}" "$REMOTE_HOST" "umask 077; mktemp -d /tmp/construction-pull.XXXXXX")"
-scp -q "${SSH_ARGS[@]}" "$SCRIPT_DIR/lib/content-inventory.php" "$REMOTE_HOST:$REMOTE_TEMP_DIR/"
+scp -q "${SSH_ARGS[@]}" "$SCRIPT_DIR/lib/content-inventory.php" "$SCRIPT_DIR/lib/environment-settings.php" "$REMOTE_HOST:$REMOTE_TEMP_DIR/"
 local_wp --skip-plugins --skip-themes eval-file "$SCRIPT_DIR/lib/content-inventory.php" > "$TEMP_DIR/local.tsv"
 ssh "${SSH_ARGS[@]}" "$REMOTE_HOST" \
 	"wp --allow-root --path='$REMOTE_WP_PATH' --skip-plugins --skip-themes eval-file '$REMOTE_TEMP_DIR/content-inventory.php'" \
@@ -181,14 +181,10 @@ printf 'Local rollback backup: %s.gz\n' "$LOCAL_BACKUP"
 
 printf 'Saving Local mail and Site Kit settings...\n'
 local_wp --skip-plugins --skip-themes eval-file "$SCRIPT_DIR/lib/environment-settings.php" save "$TEMP_DIR/environment.json"
-MAIL_TABLES="$(mail_log_tables local_wp)"
-if [ -n "$MAIL_TABLES" ]; then
-	local_wp --skip-plugins --skip-themes db export "$TEMP_DIR/mail-logs.sql" --tables="$MAIL_TABLES" --add-drop-table --quiet
-fi
 
 printf 'Exporting the droplet database...\n'
 ssh "${SSH_ARGS[@]}" "$REMOTE_HOST" \
-	"wp --allow-root --path='$REMOTE_WP_PATH' --skip-plugins --skip-themes db export - --add-drop-table --quiet" \
+	"wp --allow-root --path='$REMOTE_WP_PATH' --skip-plugins --skip-themes eval-file '$REMOTE_TEMP_DIR/environment-settings.php' export" \
 	> "$REMOTE_DUMP"
 
 [ -s "$REMOTE_DUMP" ] || die "The droplet export is empty. Local was not changed."
@@ -196,18 +192,14 @@ grep -q 'CREATE TABLE' "$REMOTE_DUMP" || die "The droplet export does not look l
 
 printf 'Importing the droplet database into Local...\n'
 local_wp --skip-plugins --skip-themes db import "$REMOTE_DUMP"
+printf 'Restoring Local mail and Site Kit settings...\n'
+local_wp --skip-plugins --skip-themes eval-file "$SCRIPT_DIR/lib/environment-settings.php" restore "$TEMP_DIR/environment.json" \
+	|| die "Restoring Local mail settings failed. Backup: $LOCAL_BACKUP.gz"
 local_wp search-replace \
 	"$REMOTE_URL" "$LOCAL_URL" \
-	--all-tables-with-prefix --precise --skip-columns=guid --report-changed-only
+	--all-tables-with-prefix --precise --skip-columns=guid --skip-tables="$MAIL_LOG_TABLES" --report-changed-only
 local_wp --skip-plugins --skip-themes option update home "$LOCAL_URL"
 local_wp --skip-plugins --skip-themes option update siteurl "$LOCAL_URL"
-
-printf "Restoring Local mail and Site Kit settings (production's are discarded)...\n"
-local_wp --skip-plugins --skip-themes eval-file "$SCRIPT_DIR/lib/environment-settings.php" restore "$TEMP_DIR/environment.json" \
-	|| die "Restoring Local mail settings failed. Deactivate WP Mail SMTP in Local before sending anything. Backup: $LOCAL_BACKUP.gz"
-if [ -n "$MAIL_TABLES" ]; then
-	local_wp --skip-plugins --skip-themes db import "$TEMP_DIR/mail-logs.sql" >/dev/null
-fi
 
 printf 'Synchronizing uploads from the droplet...\n'
 mkdir -p "$LOCAL_UPLOADS_PATH"

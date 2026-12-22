@@ -39,9 +39,8 @@ Replace the droplet WordPress database with the local database. The script:
      on production, or edited there later) — pull first, or pass
      --allow-overwrite after checking the list;
   2. creates a compressed droplet backup;
-  3. keeps production's own mail and Google settings: WP Mail SMTP options
-     and logs, Site Kit options and user tokens are saved before the import
-     and restored after it (Local's copies are discarded);
+  3. keeps production's mail plugin, its settings and logs, and Site Kit
+     options and user tokens;
   4. imports Local with production URLs;
   5. copies Local uploads that production lacks (never deletes or replaces);
   6. flushes caches and rewrite rules.
@@ -86,10 +85,6 @@ remote() {
 
 remote_wp() {
 	remote "wp --allow-root --path='$REMOTE_WP_PATH' $*"
-}
-
-remote_wp_tables() {
-	remote_wp --skip-plugins --skip-themes db tables "'*wpmailsmtp_*'" --all-tables-with-prefix --format=csv 2>/dev/null || true
 }
 
 for arg in "$@"; do
@@ -164,7 +159,7 @@ fi
 if [ "$ASSUME_YES" -ne 1 ]; then
 	printf 'This will REPLACE the database on %s with the local database.\n' "$REMOTE_HOST"
 	printf 'Production pages, menus, settings, users and plugin data will be overwritten;\n'
-	printf 'its mail (WP Mail SMTP) and Site Kit settings are kept.\n'
+	printf 'its FluentSMTP and Site Kit settings are kept.\n'
 	printf 'Type PUSH TO PRODUCTION to continue: '
 	read -r confirmation || die "No confirmation received."
 	[ "$confirmation" = "PUSH TO PRODUCTION" ] || die "Cancelled."
@@ -177,7 +172,7 @@ REMOTE_BACKUP="$REMOTE_BACKUP_DIR/before-local-push-$TIMESTAMP.sql.gz"
 printf 'Preparing the local database with production URLs...\n'
 local_wp search-replace \
 	"$LOCAL_URL" "$REMOTE_URL" \
-	--all-tables-with-prefix --precise --skip-columns=guid \
+	--all-tables-with-prefix --precise --skip-columns=guid --skip-tables="$MAIL_LOG_TABLES" \
 	--export="$LOCAL_EXPORT" >/dev/null
 
 [ -s "$LOCAL_EXPORT" ] || die "The local export is empty. Production was not changed."
@@ -190,21 +185,17 @@ printf 'Remote rollback backup: %s\n' "$REMOTE_BACKUP"
 # 3. Production keeps its own mail delivery and Google connections.
 printf 'Saving production mail and Site Kit settings...\n'
 remote_wp --skip-plugins --skip-themes eval-file "$REMOTE_TEMP_DIR/environment-settings.php" save "$REMOTE_TEMP_DIR/environment.json"
-MAIL_TABLES="$(remote_wp_tables)"
-if [ -n "$MAIL_TABLES" ]; then
-	remote_wp --skip-plugins --skip-themes db export "$REMOTE_TEMP_DIR/mail-logs.sql" --tables="$MAIL_TABLES" --add-drop-table --quiet
-fi
 
 printf 'Uploading and importing the local database...\n'
 scp -q "${SSH_ARGS[@]}" "$LOCAL_EXPORT" "$REMOTE_HOST:$REMOTE_IMPORT"
-remote "set -e; W=\"wp --allow-root --path='$REMOTE_WP_PATH'\"; \$W --skip-plugins --skip-themes db import '$REMOTE_IMPORT'; \$W search-replace '$LOCAL_URL' '$REMOTE_URL' --all-tables-with-prefix --precise --skip-columns=guid --quiet; \$W --skip-plugins --skip-themes option update home '$REMOTE_URL' --quiet; \$W --skip-plugins --skip-themes option update siteurl '$REMOTE_URL' --quiet"
+remote_wp --skip-plugins --skip-themes db import "$REMOTE_IMPORT"
 
 printf 'Restoring production mail and Site Kit settings...\n'
 remote_wp --skip-plugins --skip-themes eval-file "$REMOTE_TEMP_DIR/environment-settings.php" restore "$REMOTE_TEMP_DIR/environment.json" \
 	|| die "Restoring production mail/Site Kit settings failed. Restore from $REMOTE_BACKUP"
-if [ -n "$MAIL_TABLES" ]; then
-	remote_wp --skip-plugins --skip-themes db import "$REMOTE_TEMP_DIR/mail-logs.sql" >/dev/null
-fi
+remote_wp search-replace "'$LOCAL_URL'" "'$REMOTE_URL'" --all-tables-with-prefix --precise --skip-columns=guid --skip-tables="'$MAIL_LOG_TABLES'" --quiet
+remote_wp --skip-plugins --skip-themes option update home "'$REMOTE_URL'" --quiet
+remote_wp --skip-plugins --skip-themes option update siteurl "'$REMOTE_URL'" --quiet
 
 # 5. Media: copy what production lacks; never delete or replace files there.
 if [ "$SKIP_UPLOADS" -ne 1 ]; then
@@ -216,7 +207,8 @@ if [ "$SKIP_UPLOADS" -ne 1 ]; then
 	remote "chown -R www-data:www-data '$REMOTE_UPLOADS_PATH'"
 fi
 
-remote "set -e; W=\"wp --allow-root --path='$REMOTE_WP_PATH'\"; \$W cache flush; \$W rewrite flush"
+remote_wp cache flush
+remote_wp rewrite flush
 
 remote "count=0; for backup in \$(find '$REMOTE_BACKUP_DIR' -maxdepth 1 -type f -name 'before-local-push-*.sql.gz' -print | sort -r); do count=\$((count + 1)); if [ \"\$count\" -gt '$BACKUP_KEEP' ]; then rm -f -- \"\$backup\"; fi; done"
 

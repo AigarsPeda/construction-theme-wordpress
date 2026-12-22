@@ -156,7 +156,7 @@ Without JavaScript the buttons keep their normal link (contacts page).
 | Confirmation email | On/off; subject and text per language. Placeholders `{name}` `{request}` `{site}` `{phone}` `{email}`. It never repeats the visitor's message. |
 | Texts and messages | Every visible text and error message per language. An empty box falls back to the default. |
 
-**Sending:** through `wp_mail()`, i.e. WP Mail SMTP on production. Local uses PHP mail (Mailpit); do not copy the droplet's Gmail settings to Local.
+**Sending** goes through `wp_mail()` and **Settings → FluentSMTP** on both sites. Only the droplet uses Gmail. Local sends to [Mailpit](http://127.0.0.1:10010/) so you can test the form without delivering messages to real recipients.
 
 **Spam:** a hidden honeypot field, a minimum fill time (signed by the server) and at most 5 requests per visitor per hour. Bots get a normal success message and nothing is sent.
 
